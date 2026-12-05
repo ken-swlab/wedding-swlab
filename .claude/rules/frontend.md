@@ -10,7 +10,7 @@ paths:
 # 画面の実装（Next.js 16 / React 19 / Tailwind v4）
 
 - 書く前に `app/web/node_modules/next/dist/docs/` の該当ガイドを読む（学習データの Next.js と API が違う）。Tailwind v4 は設定ファイルなし（`@tailwindcss/postcss`）。
-- ページはすべて `"use client"`。ルートの `layout.tsx` だけがサーバーコンポーネントで、`await connection()` によって全ページを動的に描画する（CSP の nonce のため）。
+- ページはすべて `"use client"`。ルートの `layout.tsx` だけがサーバーコンポーネントで、`await connection()` によって全ページを動的に描画する（CSP の nonce のため）。例外は公式 LINE の友だち追加のページ `app/line/[key]/page.tsx`（プレビューのタイトルと画像を `generateMetadata` で出すため、サーバーコンポーネント。動くところは `AutoOpen` だけ）と、`?screen=` をサーバーで読む開発用の `/dev/preview`。
 - 画面の出し分け（`(guest)/layout.tsx`、管理画面の `isAdmin` 判定）は使い勝手のためで、セキュリティの境界ではない。守っているのは Firestore Rules と API の `verifyIdToken`。
 
 ## ログインとセッション
