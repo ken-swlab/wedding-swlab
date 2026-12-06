@@ -22,6 +22,18 @@ type Gesture = {
   cleanup: () => void;
 };
 
+/** 掴んだあと、指を離したときに起きる click を1回だけ捨てる（× の上で離しても写真を外さない） */
+function swallowNextClick() {
+  const stop = (ev: MouseEvent) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    window.removeEventListener("click", stop, true);
+  };
+  window.addEventListener("click", stop, true);
+  // click が起きなかったとき（指を大きく動かした等）に、次の本当のタップを捨てないよう外す
+  setTimeout(() => window.removeEventListener("click", stop, true), 400);
+}
+
 /**
  * 写真のタイルを長押しで掴んで並べ替える（Issue #318。編集画面も同じものを使う予定：Issue #319）。
  *
@@ -30,7 +42,8 @@ type Gesture = {
  *   掴んでいる間だけ touchmove を preventDefault してスクロールを止める（passive: false で登録する）。
  * ★掴んでいる間は DOM の順番を変えない★ 見た目（transform）だけ動かし、指を離したときに onMove で並びを確定する
  *   （lib/tile-reorder.ts の slotOf）。
- * ボタン（×）の上で押したときは掴まない。
+ * ★× の上で長押ししても掴む★ × の当たり判定（44px）がタイル（80px）の真ん中まで広がっていて、
+ *   × の上を除くと、真ん中を長押ししても掴めないため。掴んだあとは、指を離したときの click を1回だけ捨てる（× で外さない）。
  */
 export function useTileReorder({
   count,
@@ -57,6 +70,7 @@ export function useTileReorder({
     if (g.timer) clearTimeout(g.timer);
     g.cleanup();
     setDrag(null);
+    if (g.active) swallowNextClick();
     if (commit && g.active && g.to !== g.index) onMoveRef.current(g.index, g.to);
   }, []);
 
@@ -67,7 +81,6 @@ export function useTileReorder({
     (index: number, e: ReactPointerEvent<HTMLElement>) => {
       if (disabled || count < 2 || gesture.current) return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
-      if ((e.target as Element).closest("button")) return;
 
       const pointerId = e.pointerId;
       const onWindowMove = (ev: PointerEvent) => {
