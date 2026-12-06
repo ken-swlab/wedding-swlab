@@ -6,6 +6,11 @@ import { IGNORED, type FaceDoc } from "@/types/faces";
 import type { GuestRow } from "@/types/admin";
 import { rehost } from "@/lib/media-url";
 
+/** 自動で無視した理由（lib/face-standard.ts の FaceIssue）の表示 */
+const IGNORED_REASON: Record<string, string> = {
+  small: "顔が小さい", low_confidence: "顔の確度が低い", pose: "横を向いている", blurry: "ぼやけている",
+};
+
 type Group = { key: string; label: string; sub: string; faces: FaceDoc[]; autoCount: number; isIgnored: boolean; };
 
 export function MatchedFacesPanel({ faces, guests, loading, onUnmatch }: { faces: FaceDoc[]; guests: GuestRow[]; loading: boolean; onUnmatch: (face: FaceDoc) => Promise<void>; }) {
@@ -26,7 +31,7 @@ export function MatchedFacesPanel({ faces, guests, loading, onUnmatch }: { faces
     const out: Group[] = [];
     for (const [key, list] of m) {
       if (key === IGNORED) {
-        out.push({ key, label: "無視した顔", sub: "人物ではない / 対象外", faces: list, autoCount: 0, isIgnored: true });
+        out.push({ key, label: "無視した顔", sub: "人物ではない / 対象外 / 小さい顔（自動）", faces: list, autoCount: list.filter((f) => f.autoIgnored).length, isIgnored: true });
         continue;
       }
       const g = byUid.get(key);
@@ -68,6 +73,7 @@ export function MatchedFacesPanel({ faces, guests, loading, onUnmatch }: { faces
                 {g.faces.map((f) => (
                   <div key={f.id} className="group relative">
                     <FaceThumbnail src={rehost(f.imageUrl)} box={f.boundingBox} size={72} className={f.autoMatched ? "ring-2 ring-indigo-300" : ""} />
+                    {f.autoIgnored && <span title={IGNORED_REASON[f.ignoredReason ?? ""] ?? "基準未満"} className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 rounded-full bg-stone-500 px-1.5 py-px text-[9px] text-white">自動</span>}
                     {f.autoMatched && <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 rounded-full bg-indigo-600 px-1.5 py-px text-[9px] tabular-nums text-white">{Math.round(f.similarity)}%</span>}
                     <button type="button" onClick={() => void unmatch(f)} disabled={busy[f.id]} className="absolute -right-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full bg-stone-900/80 text-xs text-white opacity-0 transition group-hover:opacity-100 focus:opacity-100 disabled:opacity-50">{busy[f.id] ? "…" : "×"}</button>
                   </div>

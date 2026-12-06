@@ -1,9 +1,9 @@
 "use client";
-import { postJson } from "@/lib/api-client";
+import { ApiError, getJson, postJson } from "@/lib/api-client";
 
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useGuestSession } from "@/hooks/useGuestSession";
 import { useAdminGuests } from "@/hooks/useAdminGuests";
 import { useUnmatchedFaces } from "@/hooks/useUnmatchedFaces";
@@ -16,6 +16,52 @@ import { adminName, adminSubName } from "@/lib/names";
 import { IGNORED, type FaceDoc } from "@/types/faces";
 import type { GuestRow } from "@/types/admin";
 import { rehost } from "@/lib/media-url";
+import { FACE_RATE_LIMIT_WAIT_MS, FACE_UNMATCHED_PAGE } from "@/config/faces";
+
+type RetryTotals = { scanned: number; matched: number; noMatch: number; ignored: number; unreadable: number };
+type ScanTotals = { read: number; processed: number; failed: number };
+type Job =
+  | { kind: "retry"; running: boolean; cancelled?: boolean; totals: RetryTotals; error?: string; note?: string }
+  | { kind: "scan"; running: boolean; cancelled?: boolean; totals: ScanTotals; error?: string };
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * cursor が null になるまで、1本ずつ呼び続ける（Issue #320）。
+ * ★同時に1本だけ★ 1本が終わってから次を呼ぶ（Rekognition と関数の負荷を一定に保つ）。429 は待ってから続ける。
+ */
+async function runPaged<T extends { cursor?: string | null }>(
+  call: (cursor: string | null) => Promise<T>,
+  onPage: (r: T) => void,
+  cancelled: () => boolean,
+): Promise<void> {
+  let cursor: string | null = null;
+  for (;;) {
+    if (cancelled()) return;
+    let r: T;
+    try {
+      r = await call(cursor);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 429) { await sleep(FACE_RATE_LIMIT_WAIT_MS); continue; }
+      throw e;
+    }
+    onPage(r);
+    const next = r.cursor ?? null;
+    if (!next || next === cursor) return;
+    cursor = next;
+  }
+}
+
+function jobText(job: Job): string {
+  if (job.kind === "retry") {
+    const t = job.totals;
+    const head = job.running ? `再判定中… ${t.scanned} 件` : `再判定 ${t.scanned} 件`;
+    return `${head}（紐付いた ${t.matched}・該当なし ${t.noMatch}・自動で無視 ${t.ignored}・画像を読めない ${t.unreadable}）`;
+  }
+  const t = job.totals;
+  const head = job.running ? `再スキャン中… ${t.read} 投稿を確認` : `再スキャン ${t.read} 投稿を確認`;
+  return `${head}（検出した投稿 ${t.processed}${t.failed ? `・失敗 ${t.failed}` : ""}）`;
+}
 
 async function post(path: string, body: unknown) {
   return postJson(path, body);
@@ -31,7 +77,6 @@ export default function AdminFacesPage() {
   const [picking, setPicking] = useState<FaceDoc | null>(null);
   const [q, setQ] = useState("");
   const [toast, setToast] = useState<string | null>(null);
-  const [scanning, setScanning] = useState(false);
 
   const nameOf = (r: GuestRow) => adminName(r);
 
@@ -78,27 +123,64 @@ export default function AdminFacesPage() {
     } catch (e) { setToast(e instanceof Error ? e.message : "失敗しました"); }
   }, []);
 
-    const [retrying, setRetrying] = useState(false);
-  const retry = useCallback(async () => {
-    setRetrying(true);
-    try {
-      const r = await post("/api/admin/faces/retry", {});
-      const matched = Number(r.matched ?? 0); const scanned = Number(r.scanned ?? 0);
-      setToast(r.message ? String(r.message) : matched > 0 ? `${scanned} 件を再判定し、${matched} 件が自動で紐付きました` : `${scanned} 件を再判定しましたが、該当はありませんでした`);
-    } catch (e) { setToast(e instanceof Error ? e.message : "失敗しました"); } finally { setRetrying(false); }
+  const [total, setTotal] = useState<number | null>(null);
+  const loadTotal = useCallback(() => {
+    getJson<{ unmatched?: number }>("/api/admin/faces/stats")
+      .then((r) => setTotal(typeof r.unmatched === "number" ? r.unmatched : null))
+      .catch(() => { /* 件数が読めなくても、一覧の件数で動く */ });
   }, []);
+  useEffect(() => { if (isAdmin) loadTotal(); }, [isAdmin, loadTotal]);
+
+  const [job, setJob] = useState<Job | null>(null);
+  const cancelRef = useRef(false);
+  const running = job?.running === true;
+
+  const retry = useCallback(async () => {
+    cancelRef.current = false;
+    const totals: RetryTotals = { scanned: 0, matched: 0, noMatch: 0, ignored: 0, unreadable: 0 };
+    let note: string | undefined;
+    setJob({ kind: "retry", running: true, totals: { ...totals } });
+    try {
+      await runPaged(
+        (cursor) => post("/api/admin/faces/retry", { cursor }) as Promise<Partial<RetryTotals> & { cursor?: string | null; message?: string }>,
+        (r) => {
+          for (const k of Object.keys(totals) as (keyof RetryTotals)[]) totals[k] += Number(r[k] ?? 0);
+          if (r.message) note = String(r.message);
+          setJob({ kind: "retry", running: true, totals: { ...totals }, note });
+        },
+        () => cancelRef.current,
+      );
+      setJob({ kind: "retry", running: false, cancelled: cancelRef.current, totals: { ...totals }, note });
+    } catch (e) {
+      setJob({ kind: "retry", running: false, totals: { ...totals }, note, error: e instanceof Error ? e.message : "失敗しました" });
+    } finally {
+      loadTotal();
+    }
+  }, [loadTotal]);
 
   const rescan = useCallback(async () => {
-    setScanning(true);
+    cancelRef.current = false;
+    const totals: ScanTotals = { read: 0, processed: 0, failed: 0 };
+    setJob({ kind: "scan", running: true, totals: { ...totals } });
     try {
-      const r = await post("/api/faces/detect", { scan: true });
-      setToast(`${r.queued ?? 0} 件の投稿を検出キューに入れました`);
+      await runPaged(
+        (cursor) => post("/api/faces/detect", { scan: true, cursor }) as Promise<Partial<ScanTotals> & { cursor?: string | null }>,
+        (r) => {
+          for (const k of Object.keys(totals) as (keyof ScanTotals)[]) totals[k] += Number(r[k] ?? 0);
+          setJob({ kind: "scan", running: true, totals: { ...totals } });
+        },
+        () => cancelRef.current,
+      );
+      setJob({ kind: "scan", running: false, cancelled: cancelRef.current, totals: { ...totals } });
     } catch (e) {
-      setToast(e instanceof Error ? e.message : "失敗しました");
+      setJob({ kind: "scan", running: false, totals: { ...totals }, error: e instanceof Error ? e.message : "失敗しました" });
     } finally {
-      setScanning(false);
+      loadTotal();
     }
-  }, []);
+  }, [loadTotal]);
+
+  // 画面を離れたら止める
+  useEffect(() => () => { cancelRef.current = true; }, []);
 
   useEffect(() => {
     if (!toast) return;
@@ -140,21 +222,38 @@ export default function AdminFacesPage() {
                 投稿写真から自動検出した顔です。誰の顔かを選ぶと、その投稿に紐付きます。
               </p>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <span className="text-sm tabular-nums text-stone-500">
-                未処理 <span className="text-lg font-semibold text-stone-900">{faces.length}</span>
+                未処理 <span className="font-serif text-lg font-semibold text-stone-900">{(total ?? faces.length).toLocaleString("ja-JP")}</span>
+                {total !== null && total > faces.length && faces.length >= FACE_UNMATCHED_PAGE && (
+                  <span className="ml-1 text-xs">（表示は新しい {FACE_UNMATCHED_PAGE} 件）</span>
+                )}
               </span>
-              <button type="button" onClick={() => void retry()} disabled={retrying || faces.length === 0} title="学習が進んだAIで、未処理の顔をもう一度照合します" className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-sm text-indigo-700 hover:bg-indigo-100 disabled:opacity-50">{retrying ? "再判定中…" : "賢くなったAIで再判定"}</button>
+              <button type="button" onClick={() => void retry()} disabled={running} title="学習が進んだAIで、未処理の顔を最後までもう一度照合します" className="min-h-11 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-sm text-indigo-700 hover:bg-indigo-100 disabled:opacity-50">{running && job?.kind === "retry" ? "再判定中…" : "賢くなったAIで再判定"}</button>
               <button
                 type="button"
                 onClick={() => void rescan()}
-                disabled={scanning}
-                className="rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-100 disabled:opacity-50"
+                disabled={running}
+                title="全部の投稿を見て、まだ顔を検出していない写真を検出します"
+                className="min-h-11 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-100 disabled:opacity-50"
               >
-                {scanning ? "実行中…" : "未検出を再スキャン"}
+                {running && job?.kind === "scan" ? "実行中…" : "未検出を再スキャン"}
               </button>
             </div>
           </div>
+          {job && (
+            <div role="status" className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm text-stone-600">
+              <span className="tabular-nums">{jobText(job)}</span>
+              {job.running ? (
+                <button type="button" onClick={() => { cancelRef.current = true; }} className="min-h-11 rounded-lg border border-stone-200 px-3 text-sm text-stone-600 hover:bg-stone-100">中止</button>
+              ) : (
+                <button type="button" onClick={() => setJob(null)} aria-label="閉じる" className="ml-auto flex h-11 w-11 items-center justify-center rounded-full text-stone-400 hover:bg-stone-100">×</button>
+              )}
+              {!job.running && !job.error && <span className="text-emerald-700">{job.cancelled ? "中止しました" : "終わりました"}</span>}
+              {job.error && <p role="alert" className="w-full text-rose-700">止まりました：{job.error}</p>}
+              {job.kind === "retry" && job.note && <p className="w-full text-amber-700">{job.note}</p>}
+            </div>
+          )}
         </header>
 
         <div className="mb-4 flex gap-1">
