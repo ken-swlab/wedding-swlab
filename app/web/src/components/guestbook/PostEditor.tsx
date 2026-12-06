@@ -23,6 +23,9 @@ import { useTags } from "@/lib/tags-client";
 import { ALL_TAG, scopeChangeNotes, scopeForDisplay, toggleScope } from "@/lib/visibility-scope";
 import type { MediaItem, Post } from "@/types";
 import { CameraIcon } from "@/components/icons";
+import { useTileReorder } from "@/hooks/useTileReorder";
+import { moveItem } from "@/lib/tile-reorder";
+import { TileNumber } from "./TileNumber";
 
 /** 編集で足した写真・動画（まだ送っていない） */
 type Picked = {
@@ -41,6 +44,12 @@ type Picked = {
   poster?: Promise<ReencodedJpeg | null>;
 };
 
+/**
+ * 編集画面の写真・動画の1件（Issue #319）。もとからある写真（kept）と足した写真（added）を1つの並びで持つ。
+ * ★並びの順がそのまま保存する media の順★（並べ替えで、足した写真を前に入れられる）
+ */
+type EditItem = { kind: "kept"; key: string; media: MediaItem } | { kind: "added"; key: string; picked: Picked };
+
 /** 送信済みの1件（保存の API だけ失敗してやり直すときに、同じ写真を二重に送らない） */
 type Sent = { media: EditedMedia; original?: Omit<EnqueueItem, "postId"> };
 
@@ -56,6 +65,8 @@ type Sent = { media: EditedMedia; original?: Omit<EnqueueItem, "postId"> };
  * ★足した写真は、投稿のときと同じ流れで処理する★（Composer と同じ関数）
  *   軽量版は canvas で作り直したものだけを送る（compressForTimeline → uploadThumb。元の写真は GPS 入りのことがある）。
  *   原本はキーだけ確保し、端末の送信待ち（useUpload）に載せる。ブラウザで EXIF を処理しない。
+ * ★写真は長押しで並べ替えられる★（Issue #319。投稿画面と同じ useTileReorder）もとからある写真と足した写真を混ぜて並べ、
+ *   その順で media を送る。顔の記録の位置（mediaIndex）の付け替えはサーバー（/api/posts/[id] の syncFaces）が行う。
  * ★残す写真は storagePath だけを送る★ 高画質版の状態などは、サーバーが保存済みの値をそのまま使う。
  * ★外した写真の R2 のデータは消さない★ 送信待ちに残っている原本だけ、キューから取り除く。
  * ★document.body へ Portal で出し、表示中は body を overflow: hidden にする★（PullToRefresh の★参照）
@@ -74,8 +85,9 @@ export function PostEditor({
 }) {
   const upload = useGuestbookUpload();
   const [text, setText] = useState(post.text);
-  const [kept, setKept] = useState<MediaItem[]>(post.media);
-  const [added, setAdded] = useState<Picked[]>([]);
+  const [items, setItems] = useState<EditItem[]>(() => post.media.map((m) => ({ kind: "kept", key: `k:${m.storagePath}`, media: m })));
+  const kept = items.flatMap((x) => (x.kind === "kept" ? [x.media] : []));
+  const added = items.flatMap((x) => (x.kind === "added" ? [x.picked] : []));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -83,7 +95,20 @@ export function PostEditor({
   const previews = useRef<string[]>([]);
 
   const storageReady = isStorageConfigured();
-  const total = kept.length + added.length;
+  const total = items.length;
+
+  /** 足した写真の1件を書き換える（圧縮が終わった・失敗した） */
+  function patchPicked(id: string, patch: Partial<Picked>) {
+    setItems((list) => list.map((x) => (x.kind === "added" && x.picked.id === id ? { ...x, picked: { ...x.picked, ...patch } } : x)));
+  }
+  function removeItem(key: string) {
+    setItems((list) => list.filter((x) => x.key !== key));
+  }
+  const reorder = useTileReorder({
+    count: items.length,
+    disabled: busy,
+    onMove: (from, to) => setItems((list) => moveItem(list, from, to)),
+  });
 
   // --- 公開範囲（Issue #300）---
   // 選べるタグは投稿画面（Composer）と同じ：自分のタグ（選べる・隠していない・仕組み用でない）と、新郎新婦
@@ -151,22 +176,22 @@ export function PostEditor({
         poster: file.type.startsWith("video/") && file.size <= MAX_ORIGINAL_BYTES ? makeVideoPoster(file).catch(() => null) : undefined,
       };
     });
-    setAdded((p) => [...p, ...drafts]);
+    setItems((list) => [...list, ...drafts.map((d): EditItem => ({ kind: "added", key: `a:${d.id}`, picked: d }))]);
 
     // 選んだ直後に圧縮まで済ませておく（Composer と同じ）。送るのは保存を押してから
     for (const d of drafts) {
       if (d.isVideo) {
         if (d.file.size > MAX_ORIGINAL_BYTES) {
-          setAdded((p) => p.map((x) => (x.id === d.id ? { ...x, compressing: false, error: "動画は60MBまでです" } : x)));
+          patchPicked(d.id, { compressing: false, error: "動画は60MBまでです" });
         }
         continue;
       }
       try {
         const { blob, width, height } = await compressForTimeline(d.file);
         const variants = await makeImageVariants(blob);
-        setAdded((p) => p.map((x) => (x.id === d.id ? { ...x, compressing: false, compressed: blob, width, height, variants } : x)));
+        patchPicked(d.id, { compressing: false, compressed: blob, width, height, variants });
       } catch {
-        setAdded((p) => p.map((x) => (x.id === d.id ? { ...x, compressing: false, error: "画像を処理できませんでした" } : x)));
+        patchPicked(d.id, { compressing: false, error: "画像を処理できませんでした" });
       }
     }
   }
@@ -214,13 +239,20 @@ export function PostEditor({
     setBusy(true);
     setError(null);
     try {
+      // 並べた順のまま media を作る（足した写真はここで送る）
       const fresh: Sent[] = [];
-      for (const p of added) fresh.push(await send(p));
+      const media: EditedMedia[] = [];
+      for (const x of items) {
+        if (x.kind === "kept") {
+          media.push({ type: x.media.type, storagePath: x.media.storagePath });
+        } else {
+          const f = await send(x.picked);
+          fresh.push(f);
+          media.push(f.media);
+        }
+      }
 
-      const res = await updatePost(post.id, {
-        text,
-        media: [...kept.map((m) => ({ type: m.type, storagePath: m.storagePath })), ...fresh.map((f) => f.media)],
-      });
+      const res = await updatePost(post.id, { text, media });
       if (scopeChanged) await updatePostScope(post.id, scope);
 
       // 外した写真の原本が送信待ちに残っていれば取り除く（送らない）
@@ -303,52 +335,62 @@ export function PostEditor({
           </p>
 
           <div className="mt-3 grid grid-cols-4 gap-2">
-            {kept.map((m) => (
-              <div key={m.storagePath} className="relative aspect-square overflow-hidden rounded-xl bg-stone-100">
-                {m.type === "video" ? (
-                  posterSrc(m) ? (
-                    <Image src={posterSrc(m)!} alt="" fill sizes="25vw" className="object-cover" />
+            {items.map((x, i) => {
+              const t = reorder.tile(i);
+              return (
+                // ★長押しで掴んで並べ替える★（Issue #319。投稿画面と同じ。hooks/useTileReorder.ts）
+                //   iOS の長押しのメニューと文字の選択を止め、写真そのものには指を当てない（pointer-events-none）
+                <div
+                  key={x.key}
+                  {...t.props}
+                  className={`relative aspect-square touch-manipulation select-none overflow-hidden rounded-xl bg-stone-100 [-webkit-touch-callout:none] ${t.dragging ? "shadow-lg ring-1 ring-stone-900/10" : ""}`}
+                >
+                  {x.kind === "kept" ? (
+                    x.media.type === "video" ? (
+                      posterSrc(x.media) ? (
+                        <Image src={posterSrc(x.media)!} alt="" fill sizes="25vw" draggable={false} className="pointer-events-none object-cover" />
+                      ) : (
+                        <video src={thumbSrc(x.media)} muted playsInline preload="metadata" className="pointer-events-none h-full w-full object-cover" />
+                      )
+                    ) : (
+                      <Image src={gridSrc(x.media)} alt="" fill sizes="25vw" draggable={false} className="pointer-events-none object-cover" />
+                    )
                   ) : (
-                    <video src={thumbSrc(m)} muted playsInline preload="metadata" className="h-full w-full object-cover" />
-                  )
-                ) : (
-                  <Image src={gridSrc(m)} alt="" fill sizes="25vw" className="object-cover" />
-                )}
-                <RemoveButton
-                  disabled={busy}
-                  onClick={() => setKept((list) => list.filter((x) => x.storagePath !== m.storagePath))}
-                />
-              </div>
-            ))}
-            {added.map((p) => (
-              <div key={p.id} className="relative aspect-square overflow-hidden rounded-xl bg-stone-100">
-                {p.isVideo ? (
-                  <video src={p.previewUrl} muted playsInline className="h-full w-full object-cover" />
-                ) : (
-                  // 端末の中の画像（blob:）のプレビュー。next/image を通す意味がないので <img> を使う（Composer と同じ）
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={p.previewUrl} alt="" className="h-full w-full object-cover" />
-                )}
-                {p.compressing && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-white/70">
-                    <div className="h-5 w-5 animate-spin rounded-full border-2 border-stone-300 border-t-stone-700" />
-                  </div>
-                )}
-                {p.error && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-rose-50/90 p-1 text-center text-[length:calc(10px*var(--inv-scale))] leading-tight text-rose-700">
-                    {p.error}
-                  </div>
-                )}
-                <RemoveButton
-                  disabled={busy}
-                  onClick={() => {
-                    sent.current.delete(p.id);
-                    setAdded((list) => list.filter((x) => x.id !== p.id));
-                  }}
-                />
-              </div>
-            ))}
+                    <>
+                      {x.picked.isVideo ? (
+                        <video src={x.picked.previewUrl} muted playsInline className="pointer-events-none h-full w-full object-cover" />
+                      ) : (
+                        // 端末の中の画像（blob:）のプレビュー。next/image を通す意味がないので <img> を使う（Composer と同じ）
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={x.picked.previewUrl} alt="" draggable={false} className="pointer-events-none h-full w-full object-cover" />
+                      )}
+                      {x.picked.compressing && (
+                        <div className="absolute inset-0 flex items-center justify-center bg-white/70">
+                          <div className="h-5 w-5 animate-spin rounded-full border-2 border-stone-300 border-t-stone-700" />
+                        </div>
+                      )}
+                      {x.picked.error && (
+                        <div className="absolute inset-0 flex items-center justify-center bg-rose-50/90 p-1 text-center text-[length:calc(10px*var(--inv-scale))] leading-tight text-rose-700">
+                          {x.picked.error}
+                        </div>
+                      )}
+                    </>
+                  )}
+                  {items.length > 1 && <TileNumber n={t.number} />}
+                  <RemoveButton
+                    disabled={busy}
+                    onClick={() => {
+                      if (x.kind === "added") sent.current.delete(x.picked.id);
+                      removeItem(x.key);
+                    }}
+                  />
+                </div>
+              );
+            })}
           </div>
+          {items.length > 1 && (
+            <p className="mt-1 text-[length:calc(11px*var(--inv-scale))] text-stone-400">長押しで並べ替え</p>
+          )}
 
           <input
             ref={fileRef}

@@ -37,6 +37,7 @@ import { useAuthorName } from "./AuthorNameProvider";
 import { MentionSuggestions } from "./MentionSuggestions";
 import { useGuestSessionContext } from "./GuestSessionContext";
 import { ScopePicker } from "./ScopePicker";
+import { TileNumber } from "./TileNumber";
 import { COMPOSER_HINT_MS, DRAFT_SAVE_DELAY_MS } from "@/config/guestbook";
 
 type Picked = {
@@ -504,12 +505,7 @@ export function Composer({
                 )}
 
                 {/* 順番（2枚以上のとき。1枚目が大きく出る）。押す場所ではないので × と同じ黒の半透明 */}
-                {picked.length > 1 && (
-                  <span className="pointer-events-none absolute left-1 top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-black/55 px-1 text-xs leading-none tabular-nums text-white">
-                    {t.number}
-                    <span className="sr-only">枚目</span>
-                  </span>
-                )}
+                {picked.length > 1 && <TileNumber n={t.number} />}
 
                 {p.compressing && (
                   <div className="absolute inset-0 flex items-center justify-center bg-white/70">
