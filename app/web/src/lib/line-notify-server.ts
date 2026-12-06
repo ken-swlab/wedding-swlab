@@ -5,7 +5,7 @@ import { admin } from "@/lib/firebase-admin";
 import { usingEmulator } from "@/lib/emulator";
 import { auditBegin, auditEnd } from "@/lib/audit";
 import { runtimeConfig, type LineNotifyMode } from "@/lib/runtime-config";
-import { approvedFlexMessage, type LineNotifyKind } from "@/config/line-messages";
+import { approvedFlexMessage, testFlexMessage, type LineNotifyKind } from "@/config/line-messages";
 import { LINE_API_BASE, LINE_API_TIMEOUT_MS, LINE_OUTBOX_RETENTION_DAYS, LINE_QUOTA_MIN_REMAINING } from "@/config/line-notify";
 
 /**
@@ -54,9 +54,13 @@ export type OutboxDoc = {
 
 const COLLECTION = "lineOutbox";
 
-/** 重複防止のキー（= ドキュメント ID）。uid の ":" はそのまま使える（Firestore の ID に使えない文字は "/" だけ） */
+/**
+ * 重複防止のキー（= ドキュメント ID）。uid の ":" はそのまま使える（Firestore の ID に使えない文字は "/" だけ）。
+ * ★テスト送信（test）だけは毎回ちがうキーにする★ 何度でも送れるようにするため（宛先は押した管理者本人だけ）。
+ *   承認（approved）は uid だけのキーのまま＝二度送らない。
+ */
 export function outboxKey(kind: LineNotifyKind, uid: string): string {
-  return `${kind}:${uid}`;
+  return kind === "test" ? `${kind}:${uid}:${randomUUID()}` : `${kind}:${uid}`;
 }
 
 /**
@@ -111,6 +115,8 @@ function messagesFor(kind: LineNotifyKind): unknown[] | null {
   switch (kind) {
     case "approved":
       return [approvedFlexMessage(url)];
+    case "test":
+      return [testFlexMessage(url)];
   }
 }
 
@@ -258,4 +264,15 @@ export async function deliverPending(limit: number, actorUid: string): Promise<R
   const counts: Record<DeliverResult, number> = { pending: 0, sent: 0, failed: 0, skipped: 0, missing: 0, notPending: 0 };
   for (const d of snap.docs) counts[await deliverOutbox(d.id, actorUid)] += 1;
   return counts;
+}
+
+/**
+ * 送ったあとの結果（テスト送信の画面に出す。/api/admin/notify/test）。
+ * ★返すのは状態・送らなかった理由・エラーの種類だけ★（LINE の応答本文や userId は、そもそも残していない）
+ */
+export async function outboxOutcome(key: string): Promise<{ status: OutboxStatus | null; skipReason: SkipReason | null; lastErrorCode: string | null }> {
+  const snap = await admin().db.collection(COLLECTION).doc(key).get();
+  if (!snap.exists) return { status: null, skipReason: null, lastErrorCode: null };
+  const d = snap.data() as Partial<OutboxDoc>;
+  return { status: d.status ?? null, skipReason: d.skipReason ?? null, lastErrorCode: d.lastErrorCode ?? null };
 }
