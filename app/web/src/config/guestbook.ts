@@ -182,6 +182,13 @@ export const CHROME_EXPAND_EVENT = "guestbook:chrome-expand";
  */
 export const DOUBLE_TAP_MS = 280;
 export const DOUBLE_TAP_SLOP_PX = 32;
+/**
+ * 写真の並べ替え（Issue #318）。この時間 (ms) 指を置いたままにすると掴む。
+ * それより前にこの距離 (px) 動いたら、ページのスクロールとして扱い掴まない。
+ * ★短くするとスクロールしようとした指で写真を掴んでしまい、長くすると「動かない」と感じられる★
+ */
+export const TILE_LONG_PRESS_MS = 250;
+export const TILE_LONG_PRESS_SLOP_PX = 8;
 /** ハートの演出の長さ (ms) と大きさ (px) */
 export const HEART_BURST_MS = 900;
 export const HEART_BURST_SIZE_PX = 96;
