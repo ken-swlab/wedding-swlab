@@ -41,6 +41,7 @@ export function Opening({
   under,
   testDive,
   family = false,
+  skippable = true,
   onReaction,
   onFinish,
 }: {
@@ -62,6 +63,13 @@ export function Opening({
    * ★body へ Portal で出すので、招待状の外側の .inv-family は届かない★ ここで付け直す。
    */
   family?: boolean;
+  /**
+   * 右上の「スキップ」を出すか。既定は出す（コミュニティの見返し・一発勝負）。
+   * ★友人用の招待状は false★ 全員がランキングに載るよう、スキップを出さない（約 15 秒で終わる）。
+   *   逃げ道は StartScene の「うまく反応しないときはこちら」（一度も指を置かないまま idleEscape）だけ。
+   *   親族用は別の Issue で決めるまで、スキップを残す。
+   */
+  skippable?: boolean;
   onReaction?: (reactionMs: number) => void;
   onFinish: (result: OpeningResult) => void;
 }) {
@@ -109,22 +117,24 @@ export function Opening({
     >
       {scene === "call" && <CallScene date={date} venue={venue} intro={intro} onDone={() => setScene("lanes")} />}
       {scene === "lanes" && <LaneScene couple={couple} guestName={guestName} onDone={() => setScene("start")} />}
-      {scene === "start" && <StartScene onResult={onResult} onSkip={() => finish(true)} />}
+      {scene === "start" && <StartScene onResult={onResult} onSkip={() => finish(true)} skippable={skippable} />}
       {scene === "dive" && <DiveScene reactionMs={reactionMs} note={note} under={under} onDone={() => finish(false)} />}
 
-      {/* スキップは常に右上に出す。押すと記録なしで先へ進む（すでにタイムが出ていれば、そのタイムは残る） */}
-      <button
-        type="button"
-        onClick={() => finish(true)}
-        className="absolute right-3 z-50 min-h-11 touch-manipulation rounded-full px-4 text-xs"
-        style={{
-          top: "calc(0.5rem + env(safe-area-inset-top))",
-          color: calm ? "rgba(0,0,0,0.55)" : "rgba(255,255,255,0.75)",
-          background: calm ? "rgba(0,0,0,0.07)" : "rgba(255,255,255,0.12)",
-        }}
-      >
-        スキップ
-      </button>
+      {/* スキップは右上に出す（skippable のときだけ）。押すと記録なしで先へ進む（すでにタイムが出ていれば、そのタイムは残る） */}
+      {skippable && (
+        <button
+          type="button"
+          onClick={() => finish(true)}
+          className="absolute right-3 z-50 min-h-11 touch-manipulation rounded-full px-4 text-xs"
+          style={{
+            top: "calc(0.5rem + env(safe-area-inset-top))",
+            color: calm ? "rgba(0,0,0,0.55)" : "rgba(255,255,255,0.75)",
+            background: calm ? "rgba(0,0,0,0.07)" : "rgba(255,255,255,0.12)",
+          }}
+        >
+          スキップ
+        </button>
+      )}
     </div>,
     document.body,
   );
