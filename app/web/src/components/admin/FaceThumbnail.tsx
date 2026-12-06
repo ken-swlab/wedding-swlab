@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type CSSProperties } from "react";
 import type { BoundingBox } from "@/types/faces";
+import { FACE_MIN_WIDTH_PX } from "@/config/faces";
 
 export function FaceThumbnail({
   src,
@@ -65,20 +66,34 @@ export function FaceThumbnail({
   );
 }
 
-export function FaceContext({ src, box }: { src: string; box: BoundingBox }) {
+/**
+ * 写真の全体に、顔の枠を重ねて出す。
+ * showWidth のときは、顔の幅（読み込んだ写真の上の px）と、顔とみなす基準の幅を添える（Issue #320 の基準の確認用）。
+ *   ★幅は読み込んだ写真で測る★ 判定は向きを直した軽量版の上の幅で、管理画面が読むのも同じ軽量版なので目安として合う。
+ */
+export function FaceContext({ src, box, showWidth = false }: { src: string; box: BoundingBox; showWidth?: boolean }) {
+  const [naturalWidth, setNaturalWidth] = useState(0);
+  const widthPx = Math.round(box.Width * naturalWidth);
   return (
-    <div className="relative overflow-hidden rounded-xl bg-black">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt="" className="max-h-[52vh] w-full object-contain" />
-      <span
-        className="pointer-events-none absolute rounded-md border-2 border-amber-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]"
-        style={{
-          left: `${box.Left * 100}%`,
-          top: `${box.Top * 100}%`,
-          width: `${box.Width * 100}%`,
-          height: `${box.Height * 100}%`,
-        }}
-      />
+    <div>
+      <div className="relative overflow-hidden rounded-xl bg-black">
+        {/* eslint-disable-next-line @next/next/no-img-element -- 写真の全体を元の比率で出し、枠を % で重ねるため */}
+        <img src={src} alt="" onLoad={(e) => setNaturalWidth(e.currentTarget.naturalWidth)} className="max-h-[52vh] w-full object-contain" />
+        <span
+          className="pointer-events-none absolute rounded-md border-2 border-amber-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]"
+          style={{
+            left: `${box.Left * 100}%`,
+            top: `${box.Top * 100}%`,
+            width: `${box.Width * 100}%`,
+            height: `${box.Height * 100}%`,
+          }}
+        />
+      </div>
+      {showWidth && naturalWidth > 0 && (
+        <p className="mt-1.5 text-xs tabular-nums text-white/60">
+          顔の幅 約 {widthPx}px／写真の幅 {naturalWidth}px（顔とみなす基準は {FACE_MIN_WIDTH_PX}px 以上）
+        </p>
+      )}
     </div>
   );
 }
