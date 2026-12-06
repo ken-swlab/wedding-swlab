@@ -134,7 +134,27 @@ export async function removeDraftFile(id: string): Promise<void> {
   }
 }
 
-/** 残した写真・動画を、選んだ順に File に戻す */
+/**
+ * 並べ替えた順番を残す（Issue #318）。ids の順に order を 0, 1, 2… と付け直す。
+ * まだ残し終わっていない写真（保存の途中）は飛ばす（あとから残ると末尾に入る）。失敗しても投稿画面は止めない。
+ */
+export async function reorderDraftFiles(ids: string[]): Promise<void> {
+  try {
+    await tx("readwrite", (s) => {
+      ids.forEach((id, order) => {
+        const req = s.get(id);
+        req.onsuccess = () => {
+          const v = req.result as StoredFile | undefined;
+          if (v && v.order !== order) s.put({ ...v, order });
+        };
+      });
+    });
+  } catch (e) {
+    console.warn("[draft] 写真の順番を残せませんでした", e);
+  }
+}
+
+/** 残した写真・動画を、残した順（並べ替えたらその順）に File に戻す */
 export async function readDraftFiles(uid: string): Promise<{ id: string; file: File }[]> {
   try {
     const all = ((await tx<StoredFile[]>("readonly", (s) => s.index("uid").getAll(uid))) ?? []).sort((a, b) => a.order - b.order);

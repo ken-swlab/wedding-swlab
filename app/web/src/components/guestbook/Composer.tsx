@@ -7,6 +7,7 @@ import {
   readComposerText,
   readDraftFiles,
   removeDraftFile,
+  reorderDraftFiles,
   saveComposerText,
   saveDraftFile,
 } from "@/lib/composer-draft";
@@ -25,6 +26,8 @@ import {
   withPromptHashtag,
 } from "@/config/episode-prompts";
 import { useEpisodeIntro } from "@/hooks/useEpisodeIntro";
+import { useTileReorder } from "@/hooks/useTileReorder";
+import { moveItem } from "@/lib/tile-reorder";
 import { compressForTimeline, makeImageVariants, makeVideoPoster, type ImageVariants } from "@/lib/image";
 import { MAX_MEDIA_PER_POST, MAX_ORIGINAL_BYTES, isStorageConfigured } from "@/lib/media";
 import { newPostId, type PostDraft } from "@/lib/post-draft";
@@ -219,6 +222,16 @@ export function Composer({
     });
     void removeDraftFile(id);
   }
+
+  /**
+   * 写真の並べ替え（Issue #318）。並び順はそのまま投稿の media の順になる（1枚目が大きく出る）。
+   * 書きかけの順番も残し直す（閉じて開き直しても同じ順に戻す）。
+   */
+  function movePicked(from: number, to: number) {
+    setPicked((p) => moveItem(p, from, to));
+    void reorderDraftFiles(moveItem(picked, from, to).map((x) => x.id));
+  }
+  const reorder = useTileReorder({ count: picked.length, disabled: busy, onMove: movePicked });
 
   // 残した写真・動画を読み直す（開いたときに1回だけ）
   useEffect(() => {
@@ -472,14 +485,30 @@ export function Composer({
         {/* 5. 写真・動画（任意。小さな正方形のタイル。Issue #284 の 1）。選んだ写真も同じ列に並べる */}
         <div className="mt-3">
           <div className="flex flex-wrap gap-2">
-            {picked.map((p) => (
-              <div key={p.id} className="group relative h-20 w-20 overflow-hidden rounded-xl bg-stone-100">
+            {picked.map((p, i) => {
+              const t = reorder.tile(i);
+              return (
+              // ★長押しで掴んで並べ替える★（Issue #318。hooks/useTileReorder.ts）
+              //   iOS の長押しのメニュー（画像を保存）と文字の選択を止め、写真そのものには指を当てない（pointer-events-none）
+              <div
+                key={p.id}
+                {...t.props}
+                className={`group relative h-20 w-20 touch-manipulation select-none overflow-hidden rounded-xl bg-stone-100 [-webkit-touch-callout:none] ${t.dragging ? "shadow-lg ring-1 ring-stone-900/10" : ""}`}
+              >
                 {p.isVideo ? (
-                  <video src={p.previewUrl} muted playsInline className="h-full w-full object-cover" />
+                  <video src={p.previewUrl} muted playsInline className="pointer-events-none h-full w-full object-cover" />
                 ) : (
                   // 端末の中の画像（blob:）のプレビュー。next/image を通す意味がないので <img> を使う
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={p.previewUrl} alt="" className="h-full w-full object-cover" />
+                  <img src={p.previewUrl} alt="" draggable={false} className="pointer-events-none h-full w-full object-cover" />
+                )}
+
+                {/* 順番（2枚以上のとき。1枚目が大きく出る）。押す場所ではないので × と同じ黒の半透明 */}
+                {picked.length > 1 && (
+                  <span className="pointer-events-none absolute left-1 top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-black/55 px-1 text-xs leading-none tabular-nums text-white">
+                    {t.number}
+                    <span className="sr-only">枚目</span>
+                  </span>
                 )}
 
                 {p.compressing && (
@@ -507,7 +536,8 @@ export function Composer({
                   </span>
                 </button>
               </div>
-            ))}
+              );
+            })}
             {picked.length < MAX_MEDIA_PER_POST && (
               <button
                 type="button"
@@ -523,6 +553,7 @@ export function Composer({
           </div>
           <p className="mt-1 text-[length:calc(11px*var(--inv-scale))] text-stone-400">
             写真・動画（任意・{MAX_MEDIA_PER_POST}枚まで）{picked.length > 0 && <span className="tabular-nums">　{picked.length}/{MAX_MEDIA_PER_POST}</span>}
+            {picked.length > 1 && <span>　長押しで並べ替え</span>}
           </p>
         </div>
 
