@@ -50,3 +50,6 @@ export const FACE_UNMATCHED_PAGE = 300;
 
 /** 画面が 429 を受けたときに待つ時間（ミリ秒） */
 export const FACE_RATE_LIMIT_WAIT_MS = 10_000;
+
+/** 処理済みの人ごとの一覧で、1人あたりに出す新しい顔の数（Issue #326） */
+export const FACE_PEOPLE_SAMPLES = 6;

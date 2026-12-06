@@ -58,4 +58,4 @@ paths:
 - 顔とみなす基準（Issue #320。`src/config/faces.ts`・判定は `lib/face-standard.ts`）: 信頼度 95 以上・顔の幅 80px 以上（向きを直した画像の上で）・左右 45 度以内・ぼやけていない（Sharpness 10 以上）。照合の類似度は 80。これらを変えるときは、誤判定時の影響（別人に写真が紐付く／名寄せされない顔が増える）を PR に書く。
 - 再判定（`/api/admin/faces/retry`）と再スキャン（`/api/faces/detect` の `scan`）は、続きの位置（`cursor`。作成日時の秒・ナノ秒と ID）で新しい順に少しずつ進み、画面が `cursor` が null になるまで1本ずつ呼ぶ。1回の処理は `FACE_JOB_BUDGET_MS` で区切る。再スキャンは状態で絞らず全投稿を読み、`done` / `skipped` だけを飛ばす（状態が未設定の投稿を拾うため）。
 - 再判定は、基準未満の既存の顔を `matchedGuestId: "ignored"` にし、`autoIgnored`・`ignoredReason`・`ignoredAt` を付ける。手で触ったら自動の印を外し、未処理に戻したときは `ignoreExempt: true`（次の再判定で無視し直さない）。顔の写真の URL は `createFaceImageResolver`（投稿の `storagePath` から。無ければ `rehost`）で組む（学習も同じ）。
-- 「処理済み」の一覧は、紐付いた顔（`not-in ["ignored"]`）と無視した顔（`== "ignored"`）を別々に 300 件ずつ読む（1本だと無視した顔が上限を埋める）。未処理の本当の件数は `/api/admin/faces/stats`（サーバーの `count()`）。
+- 「処理済み」は人ごとの一覧（Issue #326）: 人ごとのまとめ（件数・自動の件数・新しい顔を数枚・無視の件数）は `/api/admin/faces/people` がサーバーで全件から作る（画面から読むと Rules の 300 件の上限で切れ、ID 順の先頭の人しか出ない）。名前は返さず、画面が名簿と突き合わせる。行を広げたら `useGuestFaces` で `matchedGuestId == uid`（無視は `== "ignored"`）を新しい順に 300 件まで読む。未処理の本当の件数は `/api/admin/faces/stats`（サーバーの `count()`）。
