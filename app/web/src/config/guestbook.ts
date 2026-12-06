@@ -266,3 +266,9 @@ export const PLACEHOLDER_FADE_MS = 200;
  * 過ぎたら読めていなくても入れ替える（いつまでも「送信中」のままにしない）。
  */
 export const OUTBOX_PRELOAD_TIMEOUT_MS = 10_000;
+
+/**
+ * 写真を選ぶ所に添える、昔の写真の探し方（Issue #324）。
+ * ★iOS の写真ピッカーのスクロールバーは Web から変えられない★ 昔へ戻るのは、ピッカーの検索（日付・場所）に案内する。
+ */
+export const PHOTO_SEARCH_HINT = "昔の写真は、選ぶ画面の右下の🔍で『2024年8月』のように探せます";
