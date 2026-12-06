@@ -27,7 +27,9 @@ import {
   VIEWER_CLOSE_MS,
   VIEWER_OPEN_MS,
   VIEWER_PAGE_MS,
-  ZOOM_RESET_RESTORE_MS,
+  PINCH_ZOOMED_SCALE,
+  ZOOM_RESET_MAX_MS,
+  ZOOM_RESET_NUDGE_MS,
 } from "@/config/guestbook";
 import { RichText } from "./RichText";
 
@@ -105,7 +107,7 @@ type DragMode = "dismiss" | "page";
  *   （useSwipe は拡大中に始めない）。等倍に戻ったら元に戻る。pinch-zoom のままだと、1本指の移動をブラウザが受け付けない。
  *   左右 24px のガード・戻るで閉じる・動画のシークは、今までどおり。
  * ★拡大中のダブルタップは、いいねではなく等倍に戻す★（Issue #325。lib/pinch-reset.ts）
- *   ブラウザの拡大を戻す正式な方法は無いので、viewport の meta を一瞬「等倍まで」にする。戻らないブラウザ
+ *   ブラウザの拡大を戻す正式な方法は無いので、viewport の meta を等倍に戻るまで「等倍まで」にする。戻らないブラウザ
  *   （iOS の Safari）では何も起きず、今までどおりピンチで戻す。初めて拡大したときに1回だけ案内を出す（ZoomResetHint）。
  * ★body 直下に portal で出す★ 詳細シートの展開中は親に transform が付き、
  *   その中の fixed は画面ではなくシートに固定されてしまう。
@@ -367,7 +369,11 @@ export function MediaLightbox({
         if (zoomed) {
           // 等倍に戻す。★続けてのタップをいいねにつなげない★（3回目のタップでいいねにしない）
           doubleTap.cancel();
-          resetPinchZoom(ZOOM_RESET_RESTORE_MS);
+          resetPinchZoom({
+            isZoomed: () => (window.visualViewport?.scale ?? 1) > PINCH_ZOOMED_SCALE,
+            nudgeMs: ZOOM_RESET_NUDGE_MS,
+            maxMs: ZOOM_RESET_MAX_MS,
+          });
           return;
         }
         if (!onLike) return;
