@@ -216,7 +216,7 @@ export default function AdminPage() {
               <HiddenPosts enabled={isAdmin} />
             </section>
             <section>
-              <div className="mb-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5"><h2 className="text-sm font-semibold text-stone-800">LINE の通知の再送</h2><p className="text-xs text-stone-400">失敗した通知は、先に ops.mjs notify retry で送信待ちに戻してから押してください。重複して届くことはありません。</p></div>
+              <div className="mb-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5"><h2 className="text-sm font-semibold text-stone-800">LINE の通知の再送・テスト送信</h2><p className="text-xs text-stone-400">失敗した通知は、先に ops.mjs notify retry で送信待ちに戻してから押してください。重複して届くことはありません。</p></div>
               <LineNotifyRetry />
             </section>
 
