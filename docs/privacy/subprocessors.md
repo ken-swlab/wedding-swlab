@@ -38,7 +38,7 @@
   | アイコンの URL | 投稿者のアイコンとして表示 | Firebase Authentication、`guests.photoURL` | 承認済みゲスト全員（本人が別の画像に変えられる） |
 
 - LINE 側でこのアプリに許可しているスコープは、LINE Developers のコンソールの設定（オーナー確認。コードが要るのは `openid` と `profile`）。
-- **公式 LINE（Messaging API）から、通知を送る**（Issue #168。いまは「承認されました」の1種類）。LINE へ送るのは、宛先の LINE のユーザー ID と、決まった文面だけ（URL・差し込みは無い）。本名・アレルギーなどは送らない。送るかどうかは `config/runtime` の `lineNotify`（既定 off）で切り替える。LINE ログインと同じプロバイダーのチャネルなので、ユーザー ID は同じ値になる。
+- **公式 LINE（Messaging API）から、通知を送る**（Issue #168。ゲストへの「承認されました」と、新郎新婦への「承認待ちのゲストがいます（◯ 人）」）。LINE へ送るのは、宛先の LINE のユーザー ID と、決まった文面だけ（URL・差し込みは無い）。本名・アレルギーなどは送らない。送るかどうかは `config/runtime` の `lineNotify`（既定 off）で切り替える。LINE ログインと同じプロバイダーのチャネルなので、ユーザー ID は同じ値になる。
 
 ## 3. 足す・やめるとき
 

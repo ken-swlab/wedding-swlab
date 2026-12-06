@@ -9,7 +9,7 @@
  */
 
 /** 通知の種類。アウトボックス（lineOutbox）の kind と重複防止のキーの先頭に使う */
-export type LineNotifyKind = "approved" | "test";
+export type LineNotifyKind = "approved" | "test" | "pendingApproval";
 
 /**
  * ★ボタンを付けない★ ゲストブックへの入口は、トーク画面の下のリッチメニュー（「写真」＝/guestbook）にそろえる。
@@ -58,4 +58,19 @@ export function approvedFlexMessage() {
  */
 export function testFlexMessage() {
   return textCard(`${TEST_TITLE_PREFIX}${APPROVED_MESSAGE.altText}`, `${TEST_TITLE_PREFIX}${APPROVED_MESSAGE.title}`, APPROVED_MESSAGE.body);
+}
+
+/**
+ * 「承認待ちのゲストがいます」（ゲストが初めて登録したとき、管理者＝新郎新婦へ。app/api/guest/register）。
+ * ★名前を入れない★ 通知はロック画面にも出る。差し込むのは承認待ちの人数だけ。
+ */
+export const PENDING_APPROVAL_MESSAGE = {
+  title: "承認待ちのゲストがいます",
+  altText: (count: string) => `承認待ちのゲストがいます（${count} 人）`,
+  body: (count: string) => `承認待ちが ${count} 人います。管理画面から承認できます。`,
+} as const;
+
+/** 「承認待ちのゲストがいます」の Flex Message。count … 承認待ちの人数（数字だけ） */
+export function pendingApprovalFlexMessage(count: string) {
+  return textCard(PENDING_APPROVAL_MESSAGE.altText(count), PENDING_APPROVAL_MESSAGE.title, PENDING_APPROVAL_MESSAGE.body(count));
 }
