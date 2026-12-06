@@ -6,6 +6,7 @@ import {
   cropFace, deleteIndexedFace, fetchImageBytes, indexFace, normalizeImage,
 } from "@/lib/rekognition";
 import { IGNORED, type BoundingBox } from "@/types/faces";
+import { createFaceImageResolver } from "@/lib/faces-server";
 import { withGuard } from "@/lib/route-guard";
 import { PublicError, safeMessage } from "@/lib/public-error";
 
@@ -105,7 +106,12 @@ async function _POST(req: Request) {
   const before = await faceRef.get();
   if (!before.exists) return fail("顔データが見つかりません", 404);
 
-  const imageUrl = (before.get("imageUrl") as string) ?? "";
+  // ★キーから組み直す★ faces.imageUrl は旧ドメインのことがある（Issue #320。再判定と同じ組み立て）
+  const imageUrl = await createFaceImageResolver()({
+    postId: before.get("postId") as string,
+    mediaIndex: before.get("mediaIndex") as number,
+    imageUrl: before.get("imageUrl") as string,
+  });
   const box = before.get("boundingBox") as BoundingBox;
   const previousAwsFaceId = (before.get("awsFaceId") as string) ?? "";
 
@@ -129,6 +135,16 @@ async function _POST(req: Request) {
         autoMatched: false,
         matchedAt: FieldValue.serverTimestamp(),
         matchedBy: actor,
+        // ★自動で無視した顔を手で触ったら、自動の印を外す★（Issue #320）
+        //   未処理に戻したとき（guestUid: null）は ignoreExempt を付け、次の再判定で基準未満として無視し直さない
+        ...(snap.get("autoIgnored") === true
+          ? {
+              autoIgnored: FieldValue.delete(),
+              ignoredReason: FieldValue.delete(),
+              ignoredAt: FieldValue.delete(),
+              ...(guestUid === null ? { ignoreExempt: true } : {}),
+            }
+          : {}),
         faceIndexStatus:
           guestUid && guestUid !== IGNORED ? "indexing" : "none",
       });

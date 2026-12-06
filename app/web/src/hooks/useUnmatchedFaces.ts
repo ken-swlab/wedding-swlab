@@ -6,9 +6,8 @@ import {
   type FirestoreError,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { FACE_UNMATCHED_PAGE as PAGE } from "@/config/faces";
 import type { BoundingBox, FaceDoc } from "@/types/faces";
-
-const PAGE = 300;
 
 export function useUnmatchedFaces(enabled: boolean) {
   const [faces, setFaces] = useState<FaceDoc[]>([]);

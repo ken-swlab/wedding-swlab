@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldPath, FieldValue } from "firebase-admin/firestore";
 import { admin } from "@/lib/firebase-admin";
 import { background } from "@/lib/background";
-import { rebuildDetectedUserIds } from "@/lib/faces-server";
+import { cursorOf, cursorValues, rebuildDetectedUserIds } from "@/lib/faces-server";
 import { keyUrl } from "@/lib/media-url";
+import { FACE_JOB_BUDGET_MS, FACE_SCAN_BATCH, FACE_SCAN_READ_LIMIT } from "@/config/faces";
 import {
   cropFace, detectFaces, ensureCollection, fetchImageBytes, normalizeImage,
 } from "@/lib/rekognition";
@@ -12,8 +13,6 @@ import { withGuard } from "@/lib/route-guard";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
-
-const SCAN_LIMIT = 3;
 
 
 const aliasCache = new Map<string, string>();
@@ -74,7 +73,7 @@ async function processPost(postId: string): Promise<{ faces: number; auto: numbe
     const src = keyUrl(m.storagePath) ?? m.url!;
     const raw = await fetchImageBytes(src);
     const img = await normalizeImage(raw);
-    const faces = await detectFaces(img.data);
+    const faces = await detectFaces(img);
 
     for (let n = 0; n < faces.length; n++) {
       const f = faces[n];
@@ -152,6 +151,52 @@ async function markFailed(postId: string, err: unknown) {
     .catch(() => {});
 }
 
+/**
+ * 全投稿を新しい順に、続きの位置（cursor）から見て、顔検出がまだの写真を検出する（管理者。Issue #320）。
+ *   画面は cursor が null になるまで、1本ずつ呼び続ける。
+ *
+ * ★状態が未設定の投稿も拾う★ 投稿のあとの検出は待たずに呼ぶので、呼ばれなかった投稿は
+ *   faceDetectionStatus が無いまま残る（Firestore は「無い」を条件にできない）。だから状態では絞らず、
+ *   作成日時の順に全部を読み、done / skipped だけを読むだけで飛ばす（投稿の編集で写真を足すと pending に戻る）。
+ *   processPost は顔の記録がある写真を飛ばすので、手で付けた紐付け・無視は壊れない。
+ * ★投げっぱなしにしない★ 進み具合を返すため、処理し終えてから応答する（FACE_JOB_BUDGET_MS で区切る）。
+ */
+async function scan(rawCursor: unknown) {
+  const started = Date.now();
+  const { db } = admin();
+  if (rawCursor != null && typeof rawCursor !== "string") return fail("リクエストが不正です", 400);
+  const after = rawCursor ? cursorValues(rawCursor) : null;
+  if (rawCursor && !after) return fail("リクエストが不正です", 400);
+
+  let q = db.collection("posts")
+    .orderBy("createdAt", "desc")
+    .orderBy(FieldPath.documentId(), "desc")
+    .select("faceDetectionStatus", "createdAt");
+  if (after) q = q.startAfter(...after);
+  const snap = await q.limit(FACE_SCAN_READ_LIMIT).get();
+
+  let read = 0, processed = 0, failed = 0;
+  let cursor: string | null = null;
+  for (const doc of snap.docs) {
+    const status = doc.get("faceDetectionStatus");
+    const needs = status !== "done" && status !== "skipped";
+    if (needs && (processed >= FACE_SCAN_BATCH || (processed > 0 && Date.now() - started > FACE_JOB_BUDGET_MS))) break;
+    read += 1;
+    cursor = cursorOf(doc);
+    if (!needs) continue;
+    processed += 1;
+    try {
+      await processPost(doc.id);
+    } catch (e) {
+      failed += 1;
+      await markFailed(doc.id, e);
+    }
+  }
+
+  const done = snap.size < FACE_SCAN_READ_LIMIT && read === snap.size;
+  return NextResponse.json({ ok: true, read, processed, failed, cursor: done ? null : cursor });
+}
+
 async function _POST(req: Request) {
   const { auth, db } = admin();
 
@@ -169,39 +214,16 @@ async function _POST(req: Request) {
     return fail("ログインし直してください", 401);
   }
 
-  let body: { postId?: string; scan?: boolean };
+  let body: { postId?: string; scan?: boolean; cursor?: unknown };
   try {
-    body = (await req.json()) as { postId?: string; scan?: boolean };
+    body = (await req.json()) as { postId?: string; scan?: boolean; cursor?: unknown };
   } catch {
     return fail("リクエストが不正です", 400);
   }
 
   if (body.scan) {
     if (!isAdminCaller) return fail("管理者権限が必要です", 403);
-
-    const pending = await db
-      .collection("posts")
-      .where("faceDetectionStatus", "in", ["pending", "failed"])
-      .orderBy("createdAt", "desc")
-      .limit(SCAN_LIMIT + 1)
-      .get();
-
-    const ids = pending.docs.slice(0, SCAN_LIMIT).map((d) => d.id);
-    const more = pending.size > SCAN_LIMIT;
-
-    await background(
-      (async () => {
-        for (const id of ids) {
-          try {
-            await processPost(id);
-          } catch (e) {
-            await markFailed(id, e);
-          }
-        }
-      })(),
-    );
-
-    return NextResponse.json({ ok: true, queued: ids.length, more }, { status: 202 });
+    return scan(body.cursor);
   }
 
   const postId = body.postId;
