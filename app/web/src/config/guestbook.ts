@@ -207,6 +207,14 @@ export const SWIPE_EDGE_GUARD_PX = 24;
  * 拡大中は、写真のビューアの写真送り・閉じる操作（useSwipe）を止め、1本指の移動をブラウザに任せる（usePinchZoomed）。
  */
 export const PINCH_ZOOMED_SCALE = 1.01;
+/**
+ * 拡大中のダブルタップで等倍に戻す（Issue #325。lib/pinch-reset.ts）。viewport の meta を「等倍まで」にしておく時間 (ms)。
+ * ★短すぎると、ブラウザが等倍に戻る前に上限が外れて戻らないことがある★ 長すぎても害は少ない（その間ピンチで拡大できないだけ）。
+ */
+export const ZOOM_RESET_RESTORE_MS = 350;
+/** 初めて拡大したときの「ダブルタップで戻ります」を出しておく時間 (ms) と、見た印（端末ごと。localStorage） */
+export const ZOOM_RESET_HINT_MS = 3000;
+export const ZOOM_RESET_HINT_KEY = "hint:zoom-reset:v1";
 /** 投稿画面・コメントの書きかけを端末に残すまでの待ち (ms)。打つたびには書かない（Issue #273） */
 export const DRAFT_SAVE_DELAY_MS = 400;
 /** 閉じて開き直したとき、最後に見ていた画面へ戻すのは、前回からこの時間以内（Issue #273。lib/resume.ts） */

@@ -16,6 +16,8 @@ import {
   type SwipeState,
 } from "@/hooks/useSwipe";
 import { useDoubleTap } from "@/hooks/useDoubleTap";
+import { resetPinchZoom } from "@/lib/pinch-reset";
+import { ZoomResetHint } from "./ZoomResetHint";
 import { useBackToClose } from "@/hooks/useHistoryOverlay";
 import { useHeartBursts } from "./HeartBurst";
 import {
@@ -25,6 +27,7 @@ import {
   VIEWER_CLOSE_MS,
   VIEWER_OPEN_MS,
   VIEWER_PAGE_MS,
+  ZOOM_RESET_RESTORE_MS,
 } from "@/config/guestbook";
 import { RichText } from "./RichText";
 
@@ -100,7 +103,10 @@ type DragMode = "dismiss" | "page";
  * ★拡大中は、1本指で拡大した写真を動かせる★（Issue #302）ブラウザのピンチ拡大のまま、拡大している間だけ
  *   touch-action を pinch-zoom → manipulation（移動とピンチ）に変え、写真送り・閉じる操作（useSwipe）は止める
  *   （useSwipe は拡大中に始めない）。等倍に戻ったら元に戻る。pinch-zoom のままだと、1本指の移動をブラウザが受け付けない。
- *   ダブルタップでいいね・左右 24px のガード・戻るで閉じる・動画のシークは、今までどおり。
+ *   左右 24px のガード・戻るで閉じる・動画のシークは、今までどおり。
+ * ★拡大中のダブルタップは、いいねではなく等倍に戻す★（Issue #325。lib/pinch-reset.ts）
+ *   ブラウザの拡大を戻す正式な方法は無いので、viewport の meta を一瞬「等倍まで」にする。戻らないブラウザ
+ *   （iOS の Safari）では何も起きず、今までどおりピンチで戻す。初めて拡大したときに1回だけ案内を出す（ZoomResetHint）。
  * ★body 直下に portal で出す★ 詳細シートの展開中は親に transform が付き、
  *   その中の fixed は画面ではなくシートに固定されてしまう。
  */
@@ -351,13 +357,20 @@ export function MediaLightbox({
     }
     // 動画の操作ボタンや、文字情報の中のボタンのタップはそれ自身の操作
     if ((e.target as Element).closest("video, button, a")) return;
-    if (!onLike) {
+    if (!onLike && !zoomed) {
       setShowInfo((v) => !v);
       return;
     }
     doubleTap.tap(
       e,
       (point) => {
+        if (zoomed) {
+          // 等倍に戻す。★続けてのタップをいいねにつなげない★（3回目のタップでいいねにしない）
+          doubleTap.cancel();
+          resetPinchZoom(ZOOM_RESET_RESTORE_MS);
+          return;
+        }
+        if (!onLike) return;
         // ハートは書き込みを待たずに出し、失敗したら知らせる
         hearts.show(point);
         void onLike().then((ok) => {
@@ -488,6 +501,9 @@ export function MediaLightbox({
           {note && <p className="mt-2 text-[length:calc(11px*var(--inv-scale))] text-white/60">{note}</p>}
         </div>
       </div>
+
+      {/* 初めて拡大したときだけ「ダブルタップで戻ります」（Issue #325） */}
+      <ZoomResetHint />
 
       {/* 見えない「閉じる」。画面読み上げとキーボードの操作用（見た目のボタンは置かない） */}
       <button
