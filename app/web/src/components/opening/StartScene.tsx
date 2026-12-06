@@ -49,11 +49,23 @@ const WORDS = ["Take", "your", "marks"] as const;
  *
  * ★止まったままにしない★（Issue #157 A-2）「長押しで構える」を出してから一度も指を置かないまま idleEmphasis（5 秒）で
  *   丸と案内を大きくし、idleSkip（10 秒）で「スキップして招待状へ」を下に大きめに出す（右上のスキップと同じ）。
+ *   skippable が false（友人用の招待状。スキップなし）のときは、idleEscape（45 秒）まで待ってから
+ *   「うまく反応しないときはこちら」を小さく出す。タッチが効かない端末で招待状へ進めなくならないための逃げ道で、
+ *   スキップに見えないよう、ボタンの形にせず目立たせない（config/opening.ts の idleEscape）。
  *
  * onResult: 有効なタイム（ms の整数）か、反応なしの null。1回だけ呼ぶ。
- * onSkip: 「スキップして招待状へ」。
+ * onSkip: 「スキップして招待状へ」／「うまく反応しないときはこちら」。
  */
-export function StartScene({ onResult, onSkip }: { onResult: (reactionMs: number | null) => void; onSkip: () => void }) {
+export function StartScene({
+  onResult,
+  onSkip,
+  skippable,
+}: {
+  onResult: (reactionMs: number | null) => void;
+  onSkip: () => void;
+  /** false … スキップなし（逃げ道だけを idleEscape で出す） */
+  skippable: boolean;
+}) {
   // 白くなった語の数（0〜3）。白くなっていない語は薄いグレー
   const [words, setWords] = useState(0);
   // Take your marks を出したか（最初の ready でフェードインする）
@@ -63,7 +75,7 @@ export function StartScene({ onResult, onSkip }: { onResult: (reactionMs: number
   const [tense, setTense] = useState(false);
   const [markHidden, setMarkHidden] = useState(false);
   const [foul, setFoul] = useState<string | null>(null);
-  // 0: ふつう → 1: 案内を大きく → 2: スキップを大きく出す（一度も指を置かないまま待っているとき）
+  // 0: ふつう → 1: 案内を大きく → 2: スキップ（または逃げ道）を出す（一度も指を置かないまま待っているとき）
   const [idle, setIdle] = useState<0 | 1 | 2>(0);
 
   const root = useRef<HTMLElement>(null);
@@ -79,6 +91,8 @@ export function StartScene({ onResult, onSkip }: { onResult: (reactionMs: number
     if (!el) return;
     const t = createTimeline();
     const reduce = prefersReducedMotion();
+    // 一度も指を置かないまま、下の案内を出すまでの時間（マウントの間は変わらない）
+    const idleBottom = skippable ? OPENING_TIMING.idleSkip : OPENING_TIMING.idleEscape;
 
     let hold: Hold = "ready";
     let pointer: number | null = null;
@@ -107,7 +121,7 @@ export function StartScene({ onResult, onSkip }: { onResult: (reactionMs: number
       setHint(true);
       // 初めて案内を出したときだけ、待ち続けている人への案内を仕込む
       if (!touched && !idleTimers) {
-        idleTimers = [t.after(OPENING_TIMING.idleEmphasis, () => setIdle(1)), t.after(OPENING_TIMING.idleSkip, () => setIdle(2))];
+        idleTimers = [t.after(OPENING_TIMING.idleEmphasis, () => setIdle(1)), t.after(idleBottom, () => setIdle(2))];
       }
     }
 
@@ -225,6 +239,8 @@ export function StartScene({ onResult, onSkip }: { onResult: (reactionMs: number
       el.removeEventListener("pointerup", onUp);
       el.removeEventListener("pointercancel", onUp);
     };
+    // skippable はマウントの間は変わらない（招待状の種類で決まる）。変わっても仕込み直さない
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
@@ -284,7 +300,18 @@ export function StartScene({ onResult, onSkip }: { onResult: (reactionMs: number
           <br />
           素早く指を離してください
         </p>
-        {idle >= 2 && (
+        {idle >= 2 && !skippable && (
+          <div className="welcome-fade-in absolute inset-x-6 flex justify-center" style={{ bottom: "max(1rem, env(safe-area-inset-bottom))" }}>
+            <button
+              type="button"
+              onClick={onSkip}
+              className="min-h-11 touch-manipulation px-4 text-xs text-white/45 underline underline-offset-4"
+            >
+              うまく反応しないときはこちら
+            </button>
+          </div>
+        )}
+        {idle >= 2 && skippable && (
           <div className="welcome-fade-in absolute inset-x-6 flex justify-center" style={{ bottom: "max(1.5rem, env(safe-area-inset-bottom))" }}>
             <button
               type="button"
