@@ -10,7 +10,6 @@ import { GUESTBOOK_PATHS, isGuestbookPath } from "@/config/guestbook";
 import { GUIDE_PATHS, isGuidePath } from "@/config/guide";
 import { recallInvitationKind } from "@/lib/invitation-kind-local";
 import { useTextScale } from "@/hooks/useTextScale";
-import { useLineAccountCheck } from "@/hooks/useLineAccountCheck";
 import { effectiveTextScale } from "@/config/text-scale";
 import { readLastScreen, saveLastScreen } from "@/lib/resume";
 import { useResumeScroll } from "@/hooks/useResumeScroll";
@@ -44,8 +43,12 @@ export default function GuestLayout({ children }: { children: ReactNode }) {
    *   この端末で最後に開いた招待状の種類で決める（親族用の招待状から来た人を、登録フォームでも大きくする）。
    *   guestPrivate を読み終えるまでは null（この端末で最後に使った大きさのまま）。
    */
-  // LINE のアカウントの確認は、最初の画面のあとに後ろで行う（Issue #250。hooks/useLineAccountCheck.ts の★）
-  useLineAccountCheck(ready ? user : null);
+  /**
+   * ★ゲストの画面で liff.init を呼ばない★ LIFF のエンドポイントは /invitation で、LINE アプリの中で入口の外
+   *   （/guestbook など）から liff.init を呼ぶと、LINE が自動でログインし直そうとし、戻り先が入口の外になって
+   *   access.line.me が 400 を返す。ログイン済みの人は招待状で liff.init をせずにここへ来る（Issue #250）ので、
+   *   以前ここで動かしていた LINE のアカウントの確認（useLineAccountCheck）はやめた。
+   */
 
   const scaleKind = profile?.isRegistered ? session.invitationKind : recallInvitationKind();
   useTextScale(session.privateReady || (ready && !user) ? effectiveTextScale(session.textScale, scaleKind) : null);

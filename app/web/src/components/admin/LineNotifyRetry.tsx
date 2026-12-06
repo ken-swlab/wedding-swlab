@@ -10,7 +10,7 @@ import { postJson } from "@/lib/api-client";
  */
 /** テスト送信の結果を、管理者向けの文にする（送らなかった理由ごとに、次にすることが分かるように） */
 function testResultText(r: { status: string | null; skipReason: string | null; lastErrorCode: string | null }): string {
-  if (r.status === "sent") return "送りました。自分の LINE に「テスト送信」が届いたか確かめてください";
+  if (r.status === "sent") return "送りました。自分の LINE に「【テスト】承認されました」が届いたか確かめてください";
   if (r.status === "failed") return `送れませんでした（${r.lastErrorCode ?? "不明"}）。友だち追加・ブロック・トークンを確かめてください`;
   switch (r.skipReason) {
     case "off":
@@ -88,7 +88,7 @@ export function LineNotifyRetry() {
         >
           {testBusy ? "送信中…" : "自分にテスト送信"}
         </button>
-        <p className="mt-1 text-xs text-stone-400">自分の LINE にだけ届きます。承認を外さずに、通知が届くかを確かめられます（1通ぶん通数を使います）。</p>
+        <p className="mt-1 text-xs text-stone-400">自分の LINE にだけ届きます。中身はゲストに届く「承認されました」と同じです（1通ぶん通数を使います）。</p>
         {testResult && <p className="mt-2 text-xs text-stone-600">{testResult}</p>}
         {testError && <p role="alert" className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700">{testError}</p>}
       </div>
