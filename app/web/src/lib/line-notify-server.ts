@@ -20,7 +20,7 @@ import { LINE_API_BASE, LINE_API_TIMEOUT_MS, LINE_OUTBOX_RETENTION_DAYS, LINE_QU
  * ★lineOutbox はクライアントから読み書きできない★ Rules に書かない（既定の拒否。Rules テストに DENY がある）。
  *   書くのはサーバーだけ。ゲストの画面から通知を送らせる API は作らない（送るのはサーバー側の出来事か、管理者の操作だけ）。
  * ★Firestore に LINE の応答本文・userId・トークンを書かない★ 残すのはエラーの種類（lastErrorCode）だけ。
- * ★文面に個人情報を入れない★ 文面は src/config/line-messages.ts。差し込みは URL だけ。
+ * ★文面に個人情報を入れない★ 文面は src/config/line-messages.ts（差し込みなし。ボタンも無い）。
  * ★送るかどうかは config/runtime の lineNotify で決める★（既定 off）。トークン（LINE_CHANNEL_ACCESS_TOKEN）が
  *   無い環境（Preview・開発）は、自動的に off として扱う（エラーにしない）。
  */
@@ -103,20 +103,12 @@ async function effectiveMode(): Promise<{ mode: LineNotifyMode; token: string | 
   return { mode: (await runtimeConfig()).lineNotify, token };
 }
 
-/** ゲストブックを開く LIFF の URL。★LIFF のエンドポイントは /invitation★（登録済みの人はゲストブックへ移る） */
-function guestbookUrl(): string | null {
-  const liffId = process.env.NEXT_PUBLIC_LIFF_ID?.trim();
-  return liffId ? `https://liff.line.me/${encodeURIComponent(liffId)}` : null;
-}
-
-function messagesFor(kind: LineNotifyKind): unknown[] | null {
-  const url = guestbookUrl();
-  if (!url) return null;
+function messagesFor(kind: LineNotifyKind): unknown[] {
   switch (kind) {
     case "approved":
-      return [approvedFlexMessage(url)];
+      return [approvedFlexMessage()];
     case "test":
-      return [testFlexMessage(url)];
+      return [testFlexMessage()];
   }
 }
 
@@ -192,12 +184,6 @@ export async function deliverOutbox(key: string, actorUid: string | null): Promi
   if (mode === "off") return skip("off");
 
   const messages = messagesFor(doc.kind);
-  // LIFF の ID が無いと、ボタンの行き先を作れない（設定の漏れ。Sentry に知らせる）
-  if (!messages) {
-    console.error("[line-notify] NEXT_PUBLIC_LIFF_ID が無いので、通知の文面を作れません");
-    await ref.update({ status: "failed", attempts: FieldValue.increment(1), lastErrorCode: "noLiffId" });
-    return "failed";
-  }
   if (mode === "dryRun") {
     // ★送る内容だけをログに出す★ userId・uid は出さない（種類と文面のテンプレートだけ）
     console.log(`[line-notify] dryRun: kind=${doc.kind} messages=${JSON.stringify(messages)}`);
