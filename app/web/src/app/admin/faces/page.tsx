@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useGuestSession } from "@/hooks/useGuestSession";
 import { useAdminGuests } from "@/hooks/useAdminGuests";
 import { useUnmatchedFaces } from "@/hooks/useUnmatchedFaces";
-import { useMatchedFaces } from "@/hooks/useMatchedFaces";
+import { useFacePeople } from "@/hooks/useFacePeople";
 import { MatchedFacesPanel } from "@/components/admin/MatchedFacesPanel";
 import { FaceContext, FaceThumbnail } from "@/components/admin/FaceThumbnail";
 import { compareGuests } from "@/lib/roster";
@@ -71,8 +71,9 @@ export default function AdminFacesPage() {
   const { user, isAdmin, loading: authLoading } = useGuestSession();
   const { rows } = useAdminGuests(isAdmin);
   const { faces, loading, error } = useUnmatchedFaces(isAdmin);
-  const matched = useMatchedFaces(isAdmin);
   const [tab, setTab] = useState<"unmatched" | "matched">("unmatched");
+  const people = useFacePeople(isAdmin);
+  const reloadPeople = people.reload;
 
   const [picking, setPicking] = useState<FaceDoc | null>(null);
   const [q, setQ] = useState("");
@@ -155,8 +156,9 @@ export default function AdminFacesPage() {
       setJob({ kind: "retry", running: false, totals: { ...totals }, note, error: e instanceof Error ? e.message : "失敗しました" });
     } finally {
       loadTotal();
+      reloadPeople();
     }
-  }, [loadTotal]);
+  }, [loadTotal, reloadPeople]);
 
   const rescan = useCallback(async () => {
     cancelRef.current = false;
@@ -258,9 +260,9 @@ export default function AdminFacesPage() {
 
         <div className="mb-4 flex gap-1">
           <button type="button" onClick={() => setTab("unmatched")} className={`rounded-full px-4 py-1.5 text-sm transition ${tab === "unmatched" ? "bg-stone-900 text-white" : "bg-white text-stone-600 hover:bg-stone-100"}`}>未処理<span className={`ml-1.5 rounded-full px-1.5 text-xs tabular-nums ${tab === "unmatched" ? "bg-white/20" : "bg-amber-100 text-amber-800"}`}>{faces.length}</span></button>
-          <button type="button" onClick={() => setTab("matched")} className={`rounded-full px-4 py-1.5 text-sm transition ${tab === "matched" ? "bg-stone-900 text-white" : "bg-white text-stone-600 hover:bg-stone-100"}`}>処理済み<span className={`ml-1.5 rounded-full px-1.5 text-xs tabular-nums ${tab === "matched" ? "bg-white/20" : "bg-stone-100 text-stone-600"}`}>{matched.faces.length}</span></button>
+          <button type="button" onClick={() => { setTab("matched"); people.reload(); }} className={`rounded-full px-4 py-1.5 text-sm transition ${tab === "matched" ? "bg-stone-900 text-white" : "bg-white text-stone-600 hover:bg-stone-100"}`}>処理済み<span className={`ml-1.5 rounded-full px-1.5 text-xs tabular-nums ${tab === "matched" ? "bg-white/20" : "bg-stone-100 text-stone-600"}`}>{people.data?.matchedTotal ?? "…"}</span></button>
         </div>
-        {tab === "matched" ? ( <MatchedFacesPanel faces={matched.faces} guests={rows} loading={matched.loading} onUnmatch={unmatch} /> ) : error ? (
+        {tab === "matched" ? ( <MatchedFacesPanel data={people.data} loading={people.loading} error={people.error} guests={rows} onUnmatch={unmatch} onChanged={people.reload} /> ) : error ? (
           <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
             <p className="font-medium">読み込みに失敗しました（{error.code}）</p>
             {error.code === "failed-precondition" && (
