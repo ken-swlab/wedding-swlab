@@ -26,6 +26,11 @@ import { CameraIcon } from "@/components/icons";
 import { useTileReorder } from "@/hooks/useTileReorder";
 import { moveItem } from "@/lib/tile-reorder";
 import { TileNumber } from "./TileNumber";
+import { PHOTO_SEARCH_HINT } from "@/config/guestbook";
+import dynamic from "next/dynamic";
+
+// 枠より多く選んだときだけ使う（Issue #324）。使うときに読む
+const PickOverflowSheet = dynamic(() => import("./PickOverflowSheet").then((m) => m.PickOverflowSheet), { ssr: false });
 
 /** 編集で足した写真・動画（まだ送っていない） */
 type Picked = {
@@ -91,6 +96,8 @@ export function PostEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  /** 枠より多く選んだときの、選び直し待ちのファイル（Issue #324。PickOverflowSheet） */
+  const [overflow, setOverflow] = useState<File[] | null>(null);
   const sent = useRef(new Map<string, Sent>());
   const previews = useRef<string[]>([]);
 
@@ -149,18 +156,28 @@ export function PostEditor({
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key !== "Escape") return;
+      // 選び直しのシートが開いている間は、編集画面を閉じない（シートは × と戻るで閉じる）
+      if (e.key !== "Escape" || overflow) return;
       e.preventDefault();
       if (!busy) onClose();
     }
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [busy, onClose]);
+  }, [busy, onClose, overflow]);
 
   async function onPick(files: FileList | null) {
     // ★先に取り出してから入力欄を空にする★（Issue #278。lib/file-input.ts の takeFiles）
     const list = takeFiles(files, fileRef.current);
     if (list.length === 0) return;
+    // ★枠より多く選んだら、黙って捨てずに選び直してもらう★（Issue #324。もとからある写真も枠に数える）
+    if (list.length > MAX_MEDIA_PER_POST - total) {
+      setOverflow(list);
+      return;
+    }
+    await addFiles(list);
+  }
+
+  async function addFiles(list: File[]) {
     setError(null);
     const incoming = list.slice(0, MAX_MEDIA_PER_POST - total);
 
@@ -412,6 +429,10 @@ export function PostEditor({
               {total}/{MAX_MEDIA_PER_POST}
             </span>
           </button>
+          {/* 昔の写真の探し方（Issue #324）。もう足せないときは出さない */}
+          {total < MAX_MEDIA_PER_POST && (
+            <p className="mt-1.5 text-xs leading-relaxed text-stone-500">{PHOTO_SEARCH_HINT}</p>
+          )}
 
           {/* 公開範囲（Issue #300。投稿画面と同じ文字とチェック）。罫線で区切る */}
           <div className="mt-5 border-t border-stone-200 pt-3">
@@ -426,6 +447,17 @@ export function PostEditor({
           )}
         </div>
       </div>
+      {overflow && (
+        <PickOverflowSheet
+          files={overflow}
+          room={MAX_MEDIA_PER_POST - total}
+          onClose={() => setOverflow(null)}
+          onDone={(files) => {
+            setOverflow(null);
+            void addFiles(files);
+          }}
+        />
+      )}
     </div>,
     document.body,
   );

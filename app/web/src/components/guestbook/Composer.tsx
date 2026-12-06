@@ -38,7 +38,11 @@ import { MentionSuggestions } from "./MentionSuggestions";
 import { useGuestSessionContext } from "./GuestSessionContext";
 import { ScopePicker } from "./ScopePicker";
 import { TileNumber } from "./TileNumber";
-import { COMPOSER_HINT_MS, DRAFT_SAVE_DELAY_MS } from "@/config/guestbook";
+import { COMPOSER_HINT_MS, DRAFT_SAVE_DELAY_MS, PHOTO_SEARCH_HINT } from "@/config/guestbook";
+import dynamic from "next/dynamic";
+
+// 枠より多く選んだときだけ使う（Issue #324）。使うときに読む
+const PickOverflowSheet = dynamic(() => import("./PickOverflowSheet").then((m) => m.PickOverflowSheet), { ssr: false });
 
 type Picked = {
   id: string;
@@ -110,6 +114,8 @@ export function Composer({
    */
   const [hint, setHint] = useState<{ text: string; key: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  /** 枠より多く選んだときの、選び直し待ちのファイル（Issue #324。PickOverflowSheet） */
+  const [overflow, setOverflow] = useState<File[] | null>(null);
 
   // --- 思い出エピソード ---
   /**
@@ -170,10 +176,18 @@ export function Composer({
   async function onPick(files: FileList | null) {
     const list = takeFiles(files, fileRef.current);
     if (list.length === 0) return;
+    // ★枠より多く選んだら、黙って捨てずに選び直してもらう★（Issue #324。PickOverflowSheet の★参照）
+    if (list.length > MAX_MEDIA_PER_POST - picked.length) {
+      setOverflow(list);
+      return;
+    }
     await addFiles(list);
   }
 
-  /** ids … 端末に残した書きかけから戻すとき、その ID（もう残してあるので、残し直さない） */
+  /**
+   * ids … 端末に残した書きかけから戻すとき、その ID（もう残してあるので、残し直さない）。
+   * ★書きかけから戻すときは選び直しのシートを通さない★（残したのは枠に収まった分だけ）。枠を超えた分の切り捨ては念のため。
+   */
   async function addFiles(files: File[], ids?: string[]) {
     setError(null);
 
@@ -551,6 +565,10 @@ export function Composer({
             写真・動画（任意・{MAX_MEDIA_PER_POST}枚まで）{picked.length > 0 && <span className="tabular-nums">　{picked.length}/{MAX_MEDIA_PER_POST}</span>}
             {picked.length > 1 && <span>　長押しで並べ替え</span>}
           </p>
+          {/* 昔の写真の探し方（Issue #324）。もう足せないときは出さない */}
+          {picked.length < MAX_MEDIA_PER_POST && (
+            <p className="mt-0.5 text-xs leading-relaxed text-stone-500">{PHOTO_SEARCH_HINT}</p>
+          )}
         </div>
 
         {/* 6. 公開範囲（文字とチェック。Issue #299）。罫線で区切る（カードにしない） */}
@@ -560,6 +578,18 @@ export function Composer({
 
         {error && <p role="alert" className="mt-4 text-sm text-rose-600">{error}</p>}
       </div>
+
+      {overflow && (
+        <PickOverflowSheet
+          files={overflow}
+          room={MAX_MEDIA_PER_POST - picked.length}
+          onClose={() => setOverflow(null)}
+          onDone={(files) => {
+            setOverflow(null);
+            void addFiles(files);
+          }}
+        />
+      )}
 
     </div>
   );
