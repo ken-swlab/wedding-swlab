@@ -5,8 +5,9 @@ import { admin } from "@/lib/firebase-admin";
 import { usingEmulator } from "@/lib/emulator";
 import { auditBegin, auditEnd } from "@/lib/audit";
 import { runtimeConfig, type LineNotifyMode } from "@/lib/runtime-config";
-import { approvedFlexMessage, testFlexMessage, type LineNotifyKind } from "@/config/line-messages";
-import { LINE_API_BASE, LINE_API_TIMEOUT_MS, LINE_OUTBOX_RETENTION_DAYS, LINE_QUOTA_MIN_REMAINING } from "@/config/line-notify";
+import { approvedFlexMessage, pendingApprovalFlexMessage, testFlexMessage, type LineNotifyKind } from "@/config/line-messages";
+import type { ActorRole } from "@/lib/audit";
+import { LINE_ADMIN_QUOTA_MIN_REMAINING, LINE_API_BASE, LINE_API_TIMEOUT_MS, LINE_OUTBOX_RETENTION_DAYS, LINE_QUOTA_MIN_REMAINING } from "@/config/line-notify";
 
 /**
  * 公式 LINE（Messaging API）から通知を送る土台（Issue #168）。
@@ -39,7 +40,7 @@ export type NotifyTarget = { type: "uid"; uid: string } | { type: "tag"; tag: st
 export type OutboxDoc = {
   uid: string;
   kind: LineNotifyKind;
-  /** 差し込みの値。★個人情報を入れない★ 今は空 */
+  /** 差し込みの値。★個人情報を入れない★（pendingApproval の count＝承認待ちの人数だけ） */
   params: Record<string, string>;
   status: OutboxStatus;
   attempts: number;
@@ -58,18 +59,26 @@ const COLLECTION = "lineOutbox";
  * 重複防止のキー（= ドキュメント ID）。uid の ":" はそのまま使える（Firestore の ID に使えない文字は "/" だけ）。
  * ★テスト送信（test）だけは毎回ちがうキーにする★ 何度でも送れるようにするため（宛先は押した管理者本人だけ）。
  *   承認（approved）は uid だけのキーのまま＝二度送らない。
+ * ★subject … 何についての通知か★（pendingApproval は登録したゲストの uid）。宛先の uid と組にして、
+ *   同じゲストについて同じ管理者へ二度送らない。
  */
-export function outboxKey(kind: LineNotifyKind, uid: string): string {
-  return kind === "test" ? `${kind}:${uid}:${randomUUID()}` : `${kind}:${uid}`;
+export function outboxKey(kind: LineNotifyKind, uid: string, subject?: string): string {
+  if (kind === "test") return `${kind}:${uid}:${randomUUID()}`;
+  return subject ? `${kind}:${uid}:${subject}` : `${kind}:${uid}`;
 }
 
 /**
  * アウトボックスに1件作る。★同じキーがあれば作らない★（false を返す。二重に送らない）。
  * 送るのは deliverOutbox（呼び出し側が after() で呼ぶ）。
  */
-export async function enqueueNotification(target: NotifyTarget, kind: LineNotifyKind, params: Record<string, string> = {}): Promise<string | null> {
+export async function enqueueNotification(
+  target: NotifyTarget,
+  kind: LineNotifyKind,
+  params: Record<string, string> = {},
+  subject?: string,
+): Promise<string | null> {
   if (target.type !== "uid") throw new Error("[line-notify] 宛先はいまは本人（uid）だけです");
-  const key = outboxKey(kind, target.uid);
+  const key = outboxKey(kind, target.uid, subject);
   const doc: OutboxDoc = {
     uid: target.uid,
     kind,
@@ -103,12 +112,17 @@ async function effectiveMode(): Promise<{ mode: LineNotifyMode; token: string | 
   return { mode: (await runtimeConfig()).lineNotify, token };
 }
 
-function messagesFor(kind: LineNotifyKind): unknown[] {
+function messagesFor(kind: LineNotifyKind, params: Record<string, string>): unknown[] | null {
   switch (kind) {
     case "approved":
       return [approvedFlexMessage()];
     case "test":
       return [testFlexMessage()];
+    case "pendingApproval": {
+      // ★差し込むのは数字だけ★（形が違えば送らない）
+      const count = params.count ?? "";
+      return /^\d{1,4}$/.test(count) ? [pendingApprovalFlexMessage(count)] : null;
+    }
   }
 }
 
@@ -166,7 +180,7 @@ export type DeliverResult = OutboxStatus | "missing" | "notPending";
  * 失敗したら status: failed・attempts を増やす。自動の再送はしない（ops.mjs notify retry → 管理画面の再送）。
  * actorUid … 監査ログに残す実行者（承認した管理者・再送した管理者）
  */
-export async function deliverOutbox(key: string, actorUid: string | null): Promise<DeliverResult> {
+export async function deliverOutbox(key: string, actorUid: string | null, actorRole: ActorRole = "admin"): Promise<DeliverResult> {
   const { db } = admin();
   const ref = db.collection(COLLECTION).doc(key);
   const snap = await ref.get();
@@ -183,7 +197,12 @@ export async function deliverOutbox(key: string, actorUid: string | null): Promi
   if (!token) return skip("noToken");
   if (mode === "off") return skip("off");
 
-  const messages = messagesFor(doc.kind);
+  const messages = messagesFor(doc.kind, doc.params ?? {});
+  if (!messages) {
+    console.error(`[line-notify] 差し込みの値の形が違うため、文面を作れません（kind=${doc.kind}）`);
+    await ref.update({ status: "failed", attempts: FieldValue.increment(1), lastErrorCode: "badParams" });
+    return "failed";
+  }
   if (mode === "dryRun") {
     // ★送る内容だけをログに出す★ userId・uid は出さない（種類と文面のテンプレートだけ）
     console.log(`[line-notify] dryRun: kind=${doc.kind} messages=${JSON.stringify(messages)}`);
@@ -192,12 +211,14 @@ export async function deliverOutbox(key: string, actorUid: string | null): Promi
   if (mode === "adminsOnly" && !(await isAdminUid(doc.uid))) return skip("notAdmin");
   if (!doc.uid.startsWith("line:")) return skip("notLine");
 
+  // ★承認待ち（管理者向け）は早めに止める★（ゲストへの通知を優先。config/line-notify.ts の LINE_ADMIN_QUOTA_MIN_REMAINING）
+  const minRemaining = doc.kind === "pendingApproval" ? LINE_ADMIN_QUOTA_MIN_REMAINING : LINE_QUOTA_MIN_REMAINING;
   const remaining = await remainingQuota(token);
-  if (remaining === null || remaining < LINE_QUOTA_MIN_REMAINING) {
+  if (remaining === null || remaining < minRemaining) {
     console.error(
       remaining === null
         ? "[line-notify] 通数の残りが分からないため、送りませんでした"
-        : `[line-notify] 今月の通数の残りが ${remaining} 通（閾値 ${LINE_QUOTA_MIN_REMAINING}）のため、送りませんでした`,
+        : `[line-notify] 今月の通数の残りが ${remaining} 通（閾値 ${minRemaining}）のため、送りませんでした（kind=${doc.kind}）`,
     );
     return skip("quota");
   }
@@ -212,7 +233,7 @@ export async function deliverOutbox(key: string, actorUid: string | null): Promi
     method: "SERVER",
     action: "notify.send",
     actorUid,
-    actorRole: "admin",
+    actorRole,
     targetId: doc.uid,
     fields: ["kind"],
     ipHash: null,
@@ -261,4 +282,51 @@ export async function outboxOutcome(key: string): Promise<{ status: OutboxStatus
   if (!snap.exists) return { status: null, skipReason: null, lastErrorCode: null };
   const d = snap.data() as Partial<OutboxDoc>;
   return { status: d.status ?? null, skipReason: d.skipReason ?? null, lastErrorCode: d.lastErrorCode ?? null };
+}
+
+/**
+ * LINE でログインしている管理者（新郎新婦）の uid。★Custom Claims の admin が true の人だけ★
+ * 人数が少ない（ゲスト約100名）ので、Auth のユーザーを全部たどって確かめる（1回の登録につき数回の呼び出し）。
+ */
+async function adminLineUids(): Promise<string[]> {
+  const uids: string[] = [];
+  let pageToken: string | undefined;
+  do {
+    const page = await admin().auth.listUsers(1000, pageToken);
+    for (const u of page.users) if (u.customClaims?.admin === true && u.uid.startsWith("line:") && !u.disabled) uids.push(u.uid);
+    pageToken = page.pageToken;
+  } while (pageToken);
+  return uids;
+}
+
+/**
+ * 承認待ち（登録済み・未承認）の人数。★数を数えるだけ（集計クエリ）★
+ * 複合インデックスが無くても等号どうしは単一フィールドのインデックスで数えられる想定。万一断られたら、
+ * isApproved だけで絞って isRegistered を手元で数える（ゲスト約100名なので読み取りは小さい）。
+ */
+async function pendingCount(): Promise<number> {
+  const guests = admin().db.collection("guests");
+  try {
+    return (await guests.where("isRegistered", "==", true).where("isApproved", "==", false).count().get()).data().count;
+  } catch (e) {
+    console.error("[line-notify] 承認待ちの人数を集計クエリで数えられませんでした（読み取りで数えます）", e);
+    const snap = await guests.where("isApproved", "==", false).select("isRegistered").get();
+    return snap.docs.filter((d) => d.get("isRegistered") === true).length;
+  }
+}
+
+/**
+ * ゲストが初めて登録したとき、管理者（新郎新婦）全員に「承認待ちのゲストがいます（◯ 人）」を送る。
+ * ★登録したゲストごと・管理者ごとに1回だけ★（キーは pendingApproval:<管理者の uid>:<ゲストの uid>）。
+ * ★差し込むのは承認待ちの人数だけ★ 名前は入れない。
+ * 呼び出し側は after() で呼ぶ（ゲストの登録の応答を待たせない）。失敗しても登録は成功のまま。
+ */
+export async function notifyPendingApproval(guestUid: string): Promise<void> {
+  const [admins, pending] = await Promise.all([adminLineUids(), pendingCount()]);
+  const count = String(Math.min(pending, 9999));
+  for (const adminUid of admins) {
+    if (adminUid === guestUid) continue;
+    const key = await enqueueNotification({ type: "uid", uid: adminUid }, "pendingApproval", { count }, guestUid);
+    if (key) await deliverOutbox(key, guestUid, "user");
+  }
 }

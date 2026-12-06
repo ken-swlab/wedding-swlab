@@ -1,9 +1,10 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { admin } from "@/lib/firebase-admin";
 import { withGuard } from "@/lib/route-guard";
 import { syncHeavyDrinkerTag } from "@/lib/drink-tag-server";
 import { isPasscodeCleared } from "@/lib/passcode-server";
+import { notifyPendingApproval } from "@/lib/line-notify-server";
 import { answerChangePatch, answersPrivatePatch, parseAnswers, storedInvitationKind, type AnswersBody } from "@/lib/answers-server";
 import type { InvitationKind } from "@/types/admin";
 import { DEFAULT_NICKNAME_PREFIX } from "@/config/answers";
@@ -151,6 +152,18 @@ async function handle(req: Request) {
     } catch (e) {
       console.error("[guest/register] 酒豪タグの更新に失敗しました", e);
     }
+  }
+
+  /**
+   * ★初めて登録したら、新郎新婦（管理者）に公式 LINE で「承認待ちのゲストがいます」を送る★
+   *   送り直し（登録済みの人の回答の変更）と、すでに承認済みの人では送らない。
+   *   送るのは応答を返したあと（after()）。通知の失敗で登録を失敗にしない（アウトボックスと Sentry に残る）。
+   *   送るかどうか（off / dryRun / adminsOnly / on）・トークン・通数の残りは送信係が確かめる。
+   */
+  if (publicSnap.get("isRegistered") !== true && publicSnap.get("isApproved") !== true) {
+    after(() =>
+      notifyPendingApproval(uid).catch((e: unknown) => console.error("[guest/register] 承認待ちの通知を送れませんでした", e)),
+    );
   }
 
   return NextResponse.json({ ok: true, nickname });
