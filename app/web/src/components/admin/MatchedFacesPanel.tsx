@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { FaceThumbnail } from "@/components/admin/FaceThumbnail";
+import { FaceDetailDialog, IGNORED_REASON } from "@/components/admin/FaceDetailDialog";
 import { useGuestFaces } from "@/hooks/useGuestFaces";
 import { compareGuests } from "@/lib/roster";
 import { IGNORED, type FaceDoc } from "@/types/faces";
@@ -8,10 +9,6 @@ import type { GuestRow } from "@/types/admin";
 import type { FacePeopleResponse, FaceSample } from "@/types/face-people";
 import { rehost } from "@/lib/media-url";
 
-/** 自動で無視した理由（lib/face-standard.ts の FaceIssue）の表示 */
-const IGNORED_REASON: Record<string, string> = {
-  small: "顔が小さい", low_confidence: "顔の確度が低い", pose: "横を向いている", blurry: "ぼやけている",
-};
 
 type Row = {
   key: string;
@@ -114,7 +111,7 @@ export function MatchedFacesPanel({ data, loading, error, guests, onUnmatch, onC
                   )}
                 </button>
                 {isOpen && (
-                  <ExpandedFaces faceKey={r.key} onlyAuto={onlyAuto} onUnmatch={onUnmatch} onChanged={onChanged} />
+                  <ExpandedFaces faceKey={r.key} label={r.label} onlyAuto={onlyAuto} onUnmatch={onUnmatch} onChanged={onChanged} />
                 )}
               </section>
             );
@@ -126,20 +123,24 @@ export function MatchedFacesPanel({ data, loading, error, guests, onUnmatch, onC
 }
 
 /** 広げた1人分（または「無視」）の顔。押したときだけ読む */
-function ExpandedFaces({ faceKey, onlyAuto, onUnmatch, onChanged }: {
+function ExpandedFaces({ faceKey, label, onlyAuto, onUnmatch, onChanged }: {
   faceKey: string;
+  label: string;
   onlyAuto: boolean;
   onUnmatch: (face: FaceDoc) => Promise<void>;
   onChanged: () => void;
 }) {
   const { faces, loading, error } = useGuestFaces(faceKey);
   const [busy, setBusy] = useState<Record<string, boolean>>({});
+  const [viewing, setViewing] = useState<string | null>(null);
   const shown = onlyAuto ? faces.filter((f) => f.autoMatched) : faces;
 
   async function unmatch(face: FaceDoc) {
     setBusy((b) => ({ ...b, [face.id]: true }));
-    try { await onUnmatch(face); onChanged(); } finally { setBusy((b) => ({ ...b, [face.id]: false })); }
+    try { await onUnmatch(face); onChanged(); setViewing((v) => (v === face.id ? null : v)); } finally { setBusy((b) => ({ ...b, [face.id]: false })); }
   }
+
+  const viewingFace = viewing ? faces.find((f) => f.id === viewing) ?? null : null;
 
   if (error) return <p role="alert" className="px-3 pb-3 text-sm text-rose-700">読み込みに失敗しました（{error.code}）</p>;
   if (loading) return <div className="mx-3 mb-3 h-20 animate-pulse rounded-lg bg-stone-200/60" />;
@@ -147,13 +148,24 @@ function ExpandedFaces({ faceKey, onlyAuto, onUnmatch, onChanged }: {
     <div className="flex flex-wrap gap-2.5 px-3 pb-3">
       {shown.map((f) => (
         <div key={f.id} className="group relative">
-          <FaceThumbnail src={rehost(f.imageUrl)} box={f.boundingBox} size={72} className={f.autoMatched ? "ring-2 ring-indigo-300" : ""} />
+          <button type="button" onClick={() => setViewing(f.id)} aria-label="写真の全体で確かめる" title="写真の全体で確かめる" className="block rounded-full">
+            <FaceThumbnail src={rehost(f.imageUrl)} box={f.boundingBox} size={72} className={`transition hover:ring-2 hover:ring-stone-900 ${f.autoMatched ? "ring-2 ring-indigo-300" : ""}`} />
+          </button>
           {f.autoIgnored && <span title={IGNORED_REASON[f.ignoredReason ?? ""] ?? "基準未満"} className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 rounded-full bg-stone-500 px-1.5 py-px text-[9px] text-white">自動</span>}
           {f.autoMatched && <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 rounded-full bg-indigo-600 px-1.5 py-px text-[9px] tabular-nums text-white">{Math.round(f.similarity)}%</span>}
           <button type="button" aria-label="紐付けを解除" onClick={() => void unmatch(f)} disabled={busy[f.id]} className="absolute -right-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full bg-stone-900/80 text-xs text-white opacity-0 transition group-hover:opacity-100 focus:opacity-100 disabled:opacity-50">{busy[f.id] ? "…" : "×"}</button>
         </div>
       ))}
       {shown.length === 0 && <p className="text-xs text-stone-400">該当する顔はありません</p>}
+      {viewingFace && (
+        <FaceDetailDialog
+          face={viewingFace}
+          label={label}
+          busy={!!busy[viewingFace.id]}
+          onClose={() => setViewing(null)}
+          onUnmatch={() => void unmatch(viewingFace)}
+        />
+      )}
     </div>
   );
 }

@@ -16,6 +16,7 @@ import { adminName, adminSubName } from "@/lib/names";
 import { IGNORED, type FaceDoc } from "@/types/faces";
 import type { GuestRow } from "@/types/admin";
 import { rehost } from "@/lib/media-url";
+import { postPath } from "@/config/guestbook";
 import { FACE_RATE_LIMIT_WAIT_MS, FACE_UNMATCHED_PAGE } from "@/config/faces";
 
 type RetryTotals = { scanned: number; matched: number; noMatch: number; ignored: number; unreadable: number };
@@ -319,7 +320,12 @@ export default function AdminFacesPage() {
                   </p>
                 </div>
               </div>
-              <FaceContext src={rehost(picking.imageUrl)} box={picking.boundingBox} />
+              <FaceContext src={rehost(picking.imageUrl)} box={picking.boundingBox} showWidth />
+              {picking.postId && (
+                <a href={postPath(picking.postId)} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center self-start rounded-full bg-white px-4 text-sm font-semibold text-stone-900 hover:bg-stone-200">
+                  投稿を開く（新しいタブ）
+                </a>
+              )}
               {picking.postText && (
                 <p className="text-xs leading-relaxed text-white/60">{picking.postText}</p>
               )}
