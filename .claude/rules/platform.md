@@ -36,6 +36,7 @@ paths:
 - 画像最適化は使わない: `images.unoptimized: true`、`remotePatterns: []`、ダミーの `localPatterns`（Vercel の新しいビルド経路では `unoptimized` だけだと `/_next/image` が残るため）。
 - `/api/health` の `X-Build` はコミットの短縮 SHA。デプロイ完了の確認に使う（本文には何も足さない）。
 - HSTS は Vercel が付けるので足さない。
+- `experimental.agentUpgrade: false`（Issue #340）: `next dev` が AGENTS.md にアップグレードの指示を書き足すのと、`next dev` / `next build` の更新の催促を止める。依存の更新は Issue で決める。`app/web/AGENTS.md` のドキュメントの案内（agentRules）は `next dev` が書き直すので、手で編集せず、変わったらそのままコミットする。
 
 ## Cloudflare（公開バケット wedding-media.sw-lab.net）
 - R2 のカスタムドメインなので Cloudflare を通る。`wedding.sw-lab.net` 本体は DNS のみ（CLAUDE.md ルール 20）。
