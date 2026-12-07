@@ -4,6 +4,8 @@ import { admin } from "@/lib/firebase-admin";
 import { withGuard } from "@/lib/route-guard";
 import { safeMessage } from "@/lib/public-error";
 import { knownTagIds, migrateTagOrder } from "@/lib/tags-server";
+import { cleanBackTagIds, knownBackTagIds } from "@/lib/back-tags-server";
+import { BACK_TAG_MEMBERS_READ_LIMIT } from "@/config/back-tags";
 import { parseWelcomeConfig, type WelcomeConfig } from "@/lib/welcome-config";
 import { COUPLE_TAG } from "@/config/tags";
 import { WELCOME_ADMIN_COUPLE_LIMIT, WELCOME_ADMIN_POSTS_PER_AUTHOR } from "@/config/welcome";
@@ -66,6 +68,40 @@ async function getPosts(db: Firestore, ids: string[]): Promise<DocumentSnapshot[
   return db.getAll(...ids.map((id) => db.collection("posts").doc(id)));
 }
 
+/** array-contains-any に渡せる数 */
+const ANY_CHUNK = 30;
+
+/**
+ * 裏のタグごとに、付いている承認済みの人の「ふつうのタグ」（guests.tags）を集める。
+ * ★返すのはタグの配列だけ★ 名前・uid は画面に渡さない（見えない人の数を数えるだけなので要らない）。
+ *   統合済み・アーカイブ済みの行と、承認前の人は数えない（承認前の人には写真がまだ届かない）。
+ */
+async function readBackMembers(db: Firestore, ids: string[]): Promise<Record<string, string[][]>> {
+  const out: Record<string, string[][]> = Object.fromEntries(ids.map((id) => [id, []]));
+  if (ids.length === 0) return out;
+  const known = new Set(ids);
+  const byUid = new Map<string, string[]>();
+  for (let i = 0; i < ids.length; i += ANY_CHUNK) {
+    const snap = await db
+      .collection("guestAdmin")
+      .where("backTags", "array-contains-any", ids.slice(i, i + ANY_CHUNK))
+      .select("backTags")
+      .limit(BACK_TAG_MEMBERS_READ_LIMIT)
+      .get();
+    for (const d of snap.docs) byUid.set(d.id, cleanBackTagIds(d.get("backTags")).filter((t) => known.has(t)));
+  }
+  const uids = [...byUid.keys()];
+  if (uids.length === 0) return out;
+  const guests = await db.getAll(...uids.map((uid) => db.collection("guests").doc(uid)));
+  for (const g of guests) {
+    if (!g.exists || g.get("isApproved") !== true || g.get("isArchived") === true || g.get("mergedInto")) continue;
+    const raw = g.get("tags");
+    const tags = Array.isArray(raw) ? raw.filter((t): t is string => typeof t === "string") : [];
+    for (const id of byUid.get(g.id) ?? []) out[id].push(tags);
+  }
+  return out;
+}
+
 /**
  * GET: 今の設定と、選べる写真（新郎新婦の投稿）の一覧（Issue #215）。
  * ★新郎新婦は guests の tags に couple がある人★ 投稿は posts(authorUid ASC, createdAt DESC) の複合インデックスで読む
@@ -112,11 +148,14 @@ async function _GET(req: Request) {
       else missing.push(d.id);
     }
 
+    const backMembers = await readBackMembers(db, [...(await knownBackTagIds(db))]);
+
     const res: AdminWelcomeStatus = {
       config,
       broken,
       posts: [...posts.values()].sort((a, b) => b.createdAt - a.createdAt),
       missing,
+      backMembers,
     };
     return NextResponse.json({ ok: true, ...res }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (e) {
@@ -147,7 +186,9 @@ async function _PUT(req: Request) {
     if (!parsed.ok) return fail(`設定の形が違います（項目: ${parsed.field}）`, 400);
     const config = parsed.value;
 
-    const known = await knownTagIds(db);
+    // ★裏のタグ（config/back-tags.ts）の ID も受け付ける★ 承認後の写真の分け方だけに使うタグ
+    const [tagIds, backIds] = await Promise.all([knownTagIds(db), knownBackTagIds(db)]);
+    const known = new Set([...tagIds, ...backIds]);
     for (const [field, ids] of [
       ["byTag", Object.keys(config.byTag)],
       ["messages", Object.keys(config.messages)],

@@ -4,6 +4,8 @@ import { admin } from "@/lib/firebase-admin";
 import { applyGuestTags, readGuestClaims } from "@/lib/guests-server";
 import { DEFAULT_GUEST_TAGS } from "@/config/tags";
 import { knownTagIds } from "@/lib/tags-server";
+import { knownBackTagIds } from "@/lib/back-tags-server";
+import { MAX_BACK_TAGS_PER_GUEST } from "@/config/back-tags";
 import { withHeavyDrinkerTag } from "@/lib/drink-tag-server";
 import { ATTENDANCE_OPTIONS, PAYMENT_OPTIONS, type UpdateGuestPayload } from "@/types/admin";
 import { withGuard } from "@/lib/route-guard";
@@ -56,6 +58,18 @@ async function handle(req: Request) {
     const known = await knownTagIds(db);
     const unknown = body.tags.filter((t) => !known.has(t));
     if (unknown.length > 0) return fail(`未定義のタグです: ${unknown.join(", ")}`, 400);
+  }
+  /**
+   * ★裏のタグ（config/back-tags.ts）は guestAdmin.backTags にだけ書く★ Claims・guests.tags には入れない
+   *   （ほかのゲストにも本人にも見せないタグ）。承認後の写真の分け方だけに使う。
+   */
+  let backTags: string[] | undefined;
+  if (body.backTags !== undefined) {
+    if (!Array.isArray(body.backTags) || body.backTags.length > MAX_BACK_TAGS_PER_GUEST) return fail(`裏のタグは${MAX_BACK_TAGS_PER_GUEST}個までです`, 400);
+    if (body.backTags.some((t) => typeof t !== "string")) return fail("裏のタグの指定が正しくありません", 400);
+    const knownBack = await knownBackTagIds(db);
+    if (body.backTags.some((t) => !knownBack.has(t))) return fail("未定義の裏のタグがあります", 400);
+    backTags = Array.from(new Set(body.backTags)).sort();
   }
   if (body.isActive !== undefined && typeof body.isActive !== "boolean") return fail("isActive は真偽値で指定してください", 400);
   if (body.bannedReason !== undefined && (typeof body.bannedReason !== "string" || body.bannedReason.length > 200)) return fail("停止理由は200文字までです", 400);
@@ -157,9 +171,10 @@ async function handle(req: Request) {
   const hasCallName =
     body.callNameGroom !== undefined || body.callNameBride !== undefined;
 
-  if (body.aiMemo !== undefined || hasFaceUrl || hasCallName || body.ackAnswerChange) {
+  if (body.aiMemo !== undefined || hasFaceUrl || hasCallName || body.ackAnswerChange || backTags !== undefined) {
     const adminPatch: Record<string, unknown> = { uid, updatedAt: FieldValue.serverTimestamp() };
     if (body.aiMemo !== undefined) adminPatch.aiMemo = body.aiMemo;
+    if (backTags !== undefined) adminPatch.backTags = backTags;
     // 呼び名は guestAdmin に置く（/guests は全ゲストが読めるため）
     if (body.callNameGroom !== undefined) adminPatch.callNameGroom = body.callNameGroom.trim();
     if (body.callNameBride !== undefined) adminPatch.callNameBride = body.callNameBride.trim();

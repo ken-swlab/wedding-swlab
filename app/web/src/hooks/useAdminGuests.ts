@@ -125,6 +125,8 @@ export function useAdminGuests(enabled: boolean) {
           referencePhotoUrl: v.referencePhotoUrl ?? "",
           referencePhotoPath: v.referencePhotoPath ?? "",
           passcodeBlocked: v.passcodeAttempts?.permanent === true,
+          // 裏のタグ（管理者だけ。config/back-tags.ts）
+          backTags: Array.isArray(v.backTags) ? v.backTags.filter((t: unknown): t is string => typeof t === "string").sort() : [],
           answerChange:
             v.answerChangeUnread === true
               ? {
@@ -192,6 +194,7 @@ export function useAdminGuests(enabled: boolean) {
             referencePhotoUrl: a?.referencePhotoUrl ?? "",
             referencePhotoPath: a?.referencePhotoPath ?? "",
             passcodeBlocked: a?.passcodeBlocked ?? false,
+            backTags: a?.backTags ?? [],
             answerChange: a?.answerChange ?? null,
           };
         }),

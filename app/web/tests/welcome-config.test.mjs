@@ -1,7 +1,7 @@
 // config/welcome の形と、ゲストのタグから投稿を選ぶ処理（Issue #150・#215・#248）。実行: cd app/web && npm test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseWelcomeConfig, pickWelcome } from "../src/lib/welcome-config.ts";
+import { parseWelcomeConfig, pickWelcome, withBackTagOrder } from "../src/lib/welcome-config.ts";
 
 test("形の確認", () => {
   assert.deepEqual(parseWelcomeConfig({}), { ok: true, value: { defaultPostId: "", byTag: {}, message: "", messages: {} } });
@@ -52,4 +52,28 @@ test("並び順にないタグは、並び順の最後に置いて扱う（文�
   assert.deepEqual(pickWelcome(c, ["all", "c_0000bbbb", "c_0000aaaa", "friends_groom"], ["friends_groom"]).postId, "pg");
   assert.deepEqual(pickWelcome(c, ["all", "c_0000bbbb", "c_0000aaaa"], ["friends_groom"]).postId, "pa");
   assert.deepEqual(pickWelcome(c, ["all", "c_0000bbbb"], ["friends_groom"]).postId, "pb");
+});
+
+test("裏のタグは、ふつうのタグより先に見る（config/back-tags.ts）", () => {
+  // c_0000aaaa はふつうのタグ（部活全体。並び順で一番上）、c_0000bbbb・c_0000cccc は裏のタグ（代）
+  const c = parseWelcomeConfig({
+    defaultPostId: "pd",
+    byTag: { c_0000aaaa: "pa", c_0000bbbb: "pb", c_0000cccc: "pc" },
+    messages: { c_0000aaaa: "部活のみんなへ", c_0000cccc: "同期へ" },
+  }).value;
+  const order = withBackTagOrder(["c_0000cccc", "c_0000bbbb"], ["c_0000aaaa", "friends_groom", "all", "guest"]);
+  // 裏のタグの写真が届く。一言は、一言のある一番上のタグ（裏のタグに無ければ、ふつうのタグ）
+  assert.deepEqual(pickWelcome(c, ["c_0000bbbb", "all", "c_0000aaaa", "guest"], order), { postId: "pb", message: "部活のみんなへ", tag: "c_0000bbbb" });
+  // 裏のタグが2つあれば、裏のタグの並び順で上のもの
+  assert.deepEqual(pickWelcome(c, ["c_0000bbbb", "c_0000cccc", "c_0000aaaa", "all"], order), { postId: "pc", message: "同期へ", tag: "c_0000cccc" });
+  // 裏のタグが無い人は今までどおり
+  assert.deepEqual(pickWelcome(c, ["c_0000aaaa", "all", "guest"], order), { postId: "pa", message: "部活のみんなへ", tag: "c_0000aaaa" });
+  // 裏のタグに写真が無ければ、ふつうのタグの写真
+  const noBackPhoto = parseWelcomeConfig({ defaultPostId: "pd", byTag: { c_0000aaaa: "pa" } }).value;
+  assert.deepEqual(pickWelcome(noBackPhoto, ["c_0000bbbb", "c_0000aaaa", "all"], order), { postId: "pa", message: "", tag: "c_0000aaaa" });
+});
+
+test("withBackTagOrder: 裏のタグを先に、重なった ID は前を残す", () => {
+  assert.deepEqual(withBackTagOrder(["c_0000bbbb"], ["c_0000aaaa", "c_0000bbbb", "all"]), ["c_0000bbbb", "c_0000aaaa", "all"]);
+  assert.deepEqual(withBackTagOrder([], ["c_0000aaaa", "all"]), ["c_0000aaaa", "all"]);
 });

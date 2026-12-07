@@ -9,6 +9,8 @@ import { patchJson, postJson } from "@/lib/api-client";
 import { useGuestSession } from "@/hooks/useGuestSession";
 import { ADMIN_GUESTS_LIMIT } from "@/hooks/useAdminGuests";
 import { useVisualViewportFrame } from "@/hooks/useVisualViewportFrame";
+import { BackTagList } from "@/components/admin/BackTagList";
+import { reloadBackTags } from "@/lib/back-tags-client";
 import { refreshTagCache, toTagDef, useOrderedTags, useTagOrderState, type CustomTagDoc } from "@/lib/tags-client";
 import {
   LOCKED_TAG_IDS,
@@ -37,12 +39,14 @@ import {
  * ★ID・Claims・Rules・公開範囲は変えない★ 名前・色は、どの画面も ID からタグの辞書（lib/tags-client.ts の購読）を
  *   引いて出すので、保存すればすぐ反映される。コミュニティのタブも同じ辞書の community を見る。
  * ★仕組み用のタグ（system）は出さない★（Issue #204）。CTF のタグ（選べない組み込みタグ）も出さない（CTF 機能は保留中）。
+ * ★裏のタグ（config/back-tags.ts）は別の欄★（components/admin/BackTagList.tsx）。作ったタグは、編集のシートから
+ *   裏のタグに移せる（/api/admin/back-tags/move）。移したタグは名前を消してあるので、隠したタグの一覧にも出さない。
  * 人数は guests の tags から数える（統合済み・アーカイブ済みの行は除く）。名簿だけの仮登録の行も含む。
  */
 
-/** 一覧に出すタグか。仕組み用・選べない組み込み（CTF）は出さない */
+/** 一覧に出すタグか。仕組み用・選べない組み込み（CTF）・裏のタグに移したタグは出さない */
 function listed(t: TagDef): boolean {
-  return t.system !== true && t.selectable !== false;
+  return t.system !== true && t.selectable !== false && t.moved !== true;
 }
 
 const BTN = "min-h-11 touch-manipulation rounded-full px-3 text-xs";
@@ -116,7 +120,8 @@ export default function AdminTagsPage() {
     const next = [...active];
     [next[index], next[to]] = [next[to], next[index]];
     const shown = new Set(next.map((t) => t.id));
-    const all = [...next, ...ordered.filter((t) => !shown.has(t.id))];
+    // 裏のタグに移したタグは数えない（API が変更を断る。名前を消してあり、もう使わない）
+    const all = [...next, ...ordered.filter((t) => !shown.has(t.id) && t.moved !== true)];
     setBusy(true);
     try {
       for (let i = 0; i < all.length; i++) {
@@ -207,6 +212,8 @@ export default function AdminTagsPage() {
           </ul>
         </section>
 
+        <BackTagList enabled={isAdmin} onToast={setToast} />
+
         {archived.length > 0 && (
           <details className="group">
             <summary className="flex min-h-11 cursor-pointer touch-manipulation list-none items-center gap-1 font-serif text-sm text-stone-800">
@@ -228,6 +235,7 @@ export default function AdminTagsPage() {
       {editing && (
         <EditSheet
           tag={editing.tag}
+          count={editing.tag && counts ? (counts.byTag[editing.tag.id] ?? 0) : undefined}
           labelTaken={(label) => labelTaken(label, editing.tag?.id ?? null)}
           onClose={() => setEditing(null)}
           onSaved={(message) => {
@@ -304,11 +312,14 @@ function paletteOf(tag: TagDef | null): string {
  */
 function EditSheet({
   tag,
+  count,
   labelTaken,
   onClose,
   onSaved,
 }: {
   tag: TagDef | null;
+  /** 付いている人数（分からなければ undefined） */
+  count: number | undefined;
   labelTaken: (label: string) => boolean;
   onClose: () => void;
   onSaved: (message: string) => void;
@@ -379,6 +390,38 @@ function EditSheet({
       onSaved(`「${tag.label}」を隠しました`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "隠せませんでした");
+      setBusy(false);
+    }
+  }
+
+  /**
+   * 裏のタグに移す（作ったタグだけ。元に戻せない）。★公開範囲に使われていれば、サーバーが件数を返して断る★
+   *   付いている人のタグを外すので、その人たちは一度ログインし直しになる（絶対ルール 7。失効させる）。
+   */
+  async function moveToBack() {
+    if (busy || tag === null) return;
+    const who = count === undefined ? "付いている人" : `付いている ${count} 人`;
+    if (
+      !confirm(
+        `「${tag.label}」を裏のタグに移します。\n` +
+          `・${who}のタグから外し、裏のタグとして付け直します。ゲストには、名前も付いていることも見えなくなります（本人にも）\n` +
+          `・投稿画面の公開範囲・マイページ・コミュニティから消えます\n` +
+          `・タグを外すので、付いている人は一度ログインし直しになります\n` +
+          `・承認後の写真の設定はそのまま使えます\n` +
+          `・元に戻せません`,
+      )
+    )
+      return;
+    setBusy(true);
+    setErr("");
+    try {
+      await postJson("/api/admin/back-tags/move", { id: tag.id });
+      upsertCustomTag({ ...tag, label: "", archived: true, community: false, moved: true });
+      refreshTagCache();
+      await reloadBackTags();
+      onSaved(`「${tag.label}」を裏のタグに移しました`);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "移せませんでした");
       setBusy(false);
     }
   }
@@ -462,6 +505,22 @@ function EditSheet({
           >
             {busy ? (creating ? "作成中…" : "保存中…") : creating ? "作成" : "保存"}
           </button>
+
+          {tag?.custom === true && (
+            <div className="border-t border-stone-100 pt-4">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void moveToBack()}
+                className="min-h-11 w-full touch-manipulation rounded-full border border-stone-300 px-4 text-sm text-stone-700 hover:bg-stone-100 disabled:opacity-40"
+              >
+                裏のタグに移す
+              </button>
+              <p className="mt-1.5 text-center text-[11px] leading-relaxed text-stone-400">
+                承認後の写真の分け方だけに使うタグにします。ゲストには名前も付いていることも見えなくなります。公開範囲に使われているタグは移せません
+              </p>
+            </div>
+          )}
 
           {tag && canHideTag(tag.id) && (
           <div className="border-t border-stone-100 pt-4">

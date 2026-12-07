@@ -3,8 +3,9 @@ import { FieldValue } from "firebase-admin/firestore";
 import { admin } from "@/lib/firebase-admin";
 import { withGuard } from "@/lib/route-guard";
 import { safeMessage } from "@/lib/public-error";
-import { parseWelcomeConfig, pickWelcome } from "@/lib/welcome-config";
+import { parseWelcomeConfig, pickWelcome, withBackTagOrder } from "@/lib/welcome-config";
 import { welcomeTagOrder } from "@/lib/tags-server";
+import { cleanBackTagIds, readBackTags } from "@/lib/back-tags-server";
 import { WELCOME_DEFAULT_MESSAGE } from "@/config/welcome";
 import type { WelcomeContent, WelcomeStatus } from "@/types/welcome";
 
@@ -41,8 +42,11 @@ async function caller(req: Request): Promise<Caller | NextResponse> {
  * 表示する投稿を決める。config/welcome が未設定・壊れている・投稿が見えないときは仮の画像（postId: null）。
  * ★その人に見える投稿だけを返す★ status が visible で、visibleToTags が本人のタグと重なるもの
  *   （Rules の canSee と同じ条件）。見えない投稿の中身をこの API から漏らさない。
+ * ★裏のタグ（config/back-tags.ts）は、写真を選ぶときだけ使う★ 本人の guestAdmin.backTags をサーバーで読み、
+ *   ふつうのタグより先に見る（withBackTagOrder）。見えるかどうかの判定には使わない（ふつうのタグ＝Claims だけ）。
+ *   ★応答に裏のタグの ID・名前を入れない★（本人にも見せないタグ。返すのは投稿と一言だけ）
  */
-async function content(tags: string[]): Promise<WelcomeContent> {
+async function content(uid: string, tags: string[]): Promise<WelcomeContent> {
   const { db } = admin();
   const placeholder = (message: string): WelcomeContent => ({
     postId: null,
@@ -59,8 +63,15 @@ async function content(tags: string[]): Promise<WelcomeContent> {
     console.error(`[guest/welcome] config/welcome の形が違います（項目: ${parsed.field}）`);
     return placeholder("");
   }
-  // ★優先順はタグの管理の並び順★（Issue #248。並び順を移す前だけ、以前の priority を先に使う）
-  const pick = pickWelcome(parsed.value, tags, await welcomeTagOrder(db, snap.data()));
+  // ★優先順は 裏のタグの並び順 → タグの管理の並び順★（Issue #248。並び順を移す前だけ、以前の priority を先に使う）
+  const [tagOrder, backTags, adminSnap] = await Promise.all([
+    welcomeTagOrder(db, snap.data()),
+    readBackTags(db),
+    db.collection("guestAdmin").doc(uid).get(),
+  ]);
+  const mine = cleanBackTagIds(adminSnap.get("backTags"));
+  const order = withBackTagOrder(backTags.map((t) => t.id), tagOrder);
+  const pick = pickWelcome(parsed.value, [...mine, ...tags], order);
   if (!pick.postId) return placeholder(pick.message);
 
   const post = await db.collection("posts").doc(pick.postId).get();
@@ -98,7 +109,7 @@ async function _GET(req: Request) {
     if (c instanceof NextResponse) return c;
     const priv = await admin().db.collection("guestPrivate").doc(c.uid).get();
     const show = priv.get("welcomeDueAt") != null && priv.get("welcomeSeenAt") == null;
-    const res: WelcomeStatus = { show, content: show ? await content(c.tags) : null };
+    const res: WelcomeStatus = { show, content: show ? await content(c.uid, c.tags) : null };
     return NextResponse.json({ ok: true, ...res }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (e) {
     console.error("[guest/welcome] 未捕捉の例外", e);

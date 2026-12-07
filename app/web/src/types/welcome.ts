@@ -44,4 +44,9 @@ export type AdminWelcomeStatus = {
   posts: WelcomePostOption[];
   /** 設定に入っているが見つからない投稿 ID */
   missing: string[];
+  /**
+   * 裏のタグ（config/back-tags.ts）ごとに、付いている承認済みの人の「ふつうのタグ」（guests.tags）。
+   * 画面が、選んだ写真が見えない人の数を数えるのに使う。★名前・uid は返さない★
+   */
+  backMembers: Record<string, string[][]>;
 };
