@@ -1,28 +1,34 @@
 /**
- * 顔の名寄せの基準と、再判定・再スキャンの進め方（Issue #320）。
+ * 顔の名寄せの基準と、再判定・再スキャンの進め方（Issue #320。基準は Issue #343 で決め直した）。
  *
- * ★顔とみなすのは「誰の顔か分かる顔」だけ★
- *   集合写真の奥の小さい顔・大きく横を向いた顔・ぼやけた顔まで拾うと、名寄せの未処理が埋まり、
- *   照合にも使えない（切り抜きが小さすぎて AI に渡らない）。基準を上げても別人に紐付く危険は増えない
- *   （代わりに、小さい顔・横顔は名寄せされなくなる）。
+ * ★顔とみなすのは「誰の顔か分かる顔」だけ★ 判定は lib/face-standard.ts の faceStandardIssue。
+ *   共通    : 確度 FACE_MIN_CONFIDENCE 以上・左右の向き FACE_MAX_YAW_DEG 以内
+ *   50px 以上: 共通の条件だけで顔とみなす（シャープさ・比は見ない）
+ *   40〜49px : さらに、一番大きい顔との比 FACE_SMALL_MIN_RELATIVE 以上 かつ シャープさ FACE_SMALL_MIN_SHARPNESS 以上
+ *   40px 未満: 顔とみなさない
+ * ★シャープさは小さい顔にだけ使う★ 古いスマホの写真はシャープさが低く出て、10〜30 でも問題ない写真がある。
+ * ★比は背景の他人を落とすため★ 集合写真の2列目は1列目の 0.6〜0.9、居酒屋の後ろの他人は 0.2〜0.4 になりやすい。
+ * 基準を変えても別人に紐付く危険は増えない（照合の類似度は別。下の FACE_MATCH_THRESHOLD）。
  *   値を変えるときは .claude/rules/media.md と docs/product-decisions.md も直す。
  */
 
-/** 検出の信頼度（Rekognition の Confidence）。これ未満は顔とみなさない */
-export const FACE_MIN_CONFIDENCE = 95;
+/** 確度（Rekognition の Confidence。丸めない値）。これ未満は顔とみなさない */
+export const FACE_MIN_CONFIDENCE = 99.9;
 
-/**
- * 顔の幅（向きを直した画像の上の px）。これ未満は顔とみなさない。
- * ★照合の切り抜き（rekognition.ts の MIN_CROP_PX = 80）より大きくしておく★
- *   切り抜きは顔の幅に余白 40% を足すので、80px 以上の顔なら必ず照合に回せる。
- */
-export const FACE_MIN_WIDTH_PX = 80;
+/** 顔の幅の下限（向きを直した軽量版の上の px）。これ未満は顔とみなさない */
+export const FACE_MIN_WIDTH_PX = 40;
+
+/** この幅（px）以上の顔は、シャープさ・比を問わない */
+export const FACE_FREE_WIDTH_PX = 50;
+
+/** 40〜49px の顔に求める、同じ写真で一番大きい顔の幅との比 */
+export const FACE_SMALL_MIN_RELATIVE = 0.5;
+
+/** 40〜49px の顔に求めるシャープさ（Quality.Sharpness。0〜100） */
+export const FACE_SMALL_MIN_SHARPNESS = 20;
 
 /** 左右の向き（Pose.Yaw の絶対値、度）。これを超える横顔は除く */
 export const FACE_MAX_YAW_DEG = 45;
-
-/** ぼやけ（Quality.Sharpness。0〜100）。これ未満は除く（目安。様子を見て調整する） */
-export const FACE_MIN_SHARPNESS = 10;
 
 /**
  * 照合の類似度のしきい値。

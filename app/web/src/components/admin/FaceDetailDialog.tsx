@@ -9,6 +9,7 @@ import { IGNORED, type FaceDoc } from "@/types/faces";
 /** 自動で無視した理由（lib/face-standard.ts の FaceIssue）の表示 */
 export const IGNORED_REASON: Record<string, string> = {
   small: "顔が小さい", low_confidence: "顔の確度が低い", pose: "横を向いている", blurry: "ぼやけている",
+  background: "背景の人（ほかの顔より小さい）", unmeasured: "小さい顔で、写りが未測定",
   held: "保留（基準の見直し待ち）",
 };
 
