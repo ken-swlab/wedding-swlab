@@ -190,6 +190,11 @@ export type GuestAdmin = {
   /** パスコードを間違え続けて永久ロックされている（/api/guest/passcode が書く） */
   passcodeBlocked: boolean;
   /**
+   * 裏のタグ（config/back-tags.ts）の ID。★ここ（管理者だけ）にしか置かない★ Claims・guests.tags には入れない。
+   * 承認後の写真の分け方だけに使う。書くのは /api/admin/update-guest の backTags。
+   */
+  backTags: string[];
+  /**
    * 登録後にゲストが出欠・アレルギーを変えた（管理者がまだ確認していない）。
    * 書くのは /api/guest/questionnaire と /api/guest/register、消すのは update-guest の ackAnswerChange。
    */
@@ -225,6 +230,8 @@ export type UpdateGuestPayload = {
   allergy?: string;
   paymentStatus?: PaymentStatus;
   aiMemo?: string;
+  /** 裏のタグ（guestAdmin.backTags に丸ごと書く。config/back-tags.ts） */
+  backTags?: string[];
   callNameGroom?: string;
   callNameBride?: string;
   /** false でアクセス停止。tags を空にし、リフレッシュトークンも失効させる */

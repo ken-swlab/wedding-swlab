@@ -14,6 +14,11 @@ export type TagDef = {
    * ゲストにも管理画面の選択肢・一覧にも出さない。データからは消さない。
    */
   system?: boolean;
+  /**
+   * 裏のタグ（config/back-tags.ts）に移した作ったタグ。名前は消してあり、隠した（archived）扱い。
+   * タグの管理の一覧（隠したタグも含む）・選択肢に出さず、変更もできない（/api/admin/tags の PATCH が断る）。
+   */
+  moved?: boolean;
 };
 
 export const TAG_DEFS: TagDef[] = [
@@ -118,6 +123,8 @@ export type TagDocData = {
   community?: boolean;
   archived?: boolean;
   order?: number;
+  /** 裏のタグに移した印（/api/admin/back-tags/move が付ける。作ったタグだけ） */
+  movedToBack?: boolean;
 };
 
 /** 実行時に Firestore から読み込んだカスタムタグ */
@@ -149,10 +156,12 @@ export function customTagFromDoc(id: string, d: TagDocData): TagDef {
     label: d.label || id,
     className: paletteClass(d.palette ?? "stone"),
     selectable: d.selectable !== false,
-    community: d.community === true,
-    archived: d.archived === true,
+    // ★裏のタグに移したタグは、隠したタグとしても扱う★（名前は消してある。選択肢・コミュニティに出さない）
+    community: d.community === true && d.movedToBack !== true,
+    archived: d.archived === true || d.movedToBack === true,
     order: typeof d.order === "number" ? d.order : 0,
     custom: true,
+    moved: d.movedToBack === true,
   };
 }
 

@@ -9,7 +9,7 @@ import { RosterLinkDialog } from "@/components/admin/RosterLinkDialog";
 import { DRINK_LEVELS } from "@/config/drink";
 import { ATTENDANCE_LABEL, ATTENDANCE_OPTIONS, CEREMONY_LABEL, FAMILY_ATTENDANCE_LABEL, PAYMENT_OPTIONS, type Attendance, type FamilyAttendance, type GuestRow, type PaymentStatus } from "@/types/admin";
 
-type Draft = Partial<Pick<GuestRow, "nickname" | "tags" | "attendance" | "allergy" | "paymentStatus" | "aiMemo">>;
+type Draft = Partial<Pick<GuestRow, "nickname" | "tags" | "backTags" | "attendance" | "allergy" | "paymentStatus" | "aiMemo">>;
 export type GuestPatch = Draft & { isApproved?: boolean; isActive?: boolean; ackAnswerChange?: boolean };
 type SaveState = "idle" | "saving" | "done" | "error";
 
@@ -81,6 +81,7 @@ export function GuestTable({ mode, rows, preGuests = [], linkedUids, onSave, onA
   function isDirty(row: GuestRow): boolean {
     const d = drafts[row.uid]; if (!d) return false;
     if (d.tags !== undefined && !sameTags(d.tags, row.tags)) return true;
+    if (d.backTags !== undefined && !sameTags([...d.backTags].sort(), row.backTags)) return true;
     return (["nickname", "attendance", "allergy", "paymentStatus", "aiMemo"] as const).some((k) => d[k] !== undefined && d[k] !== row[k]);
   }
 
@@ -156,8 +157,17 @@ export function GuestTable({ mode, rows, preGuests = [], linkedUids, onSave, onA
     }
     return <select value={field(row, "paymentStatus")} onChange={(e) => patch(row.uid, { paymentStatus: e.target.value as PaymentStatus })} aria-label="送金" className={`w-full ${card ? `${CARD_SELECT} min-w-0` : "rounded-md px-2 py-1 text-xs font-medium"} ${PAYMENT_STYLE[field(row, "paymentStatus")]}`}>{PAYMENT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>;
   }
+  /**
+   * タグの下に裏のタグ（config/back-tags.ts。guestAdmin.backTags）。★ゲストには名前も付いていることも見えない★
+   *   承認後の写真の分け方だけに使う。保存は「保存」で一緒に送る（update-guest の backTags）。
+   */
   function tagPicker(row: GuestRow) {
-    return <TagPicker value={field(row, "tags")} onChange={(next) => patch(row.uid, { tags: next })} />;
+    return (
+      <div className="space-y-1">
+        <TagPicker value={field(row, "tags")} onChange={(next) => patch(row.uid, { tags: next })} />
+        <TagPicker kind="back" value={field(row, "backTags")} onChange={(next) => patch(row.uid, { backTags: next })} />
+      </div>
+    );
   }
   function aiMemoTextarea(row: GuestRow, card: boolean) {
     return <textarea value={field(row, "aiMemo")} onChange={(e) => patch(row.uid, { aiMemo: e.target.value })} rows={2} maxLength={2000} placeholder="席次の希望など" aria-label="AI用メモ" className={card ? CARD_TEXTAREA : CELL_TEXTAREA} />;

@@ -1,5 +1,6 @@
 import { applyGuestTags, readGuestClaims } from "@/lib/guests-server";
 import { TAG_DEFS } from "@/config/tags";
+import { cleanBackTagIds } from "@/lib/back-tags-server";
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { admin } from "@/lib/firebase-admin";
@@ -146,6 +147,11 @@ async function handle(req: Request) {
     const db2 = db.batch();
     db2.delete(db.collection("guests").doc(uid));
     db2.delete(db.collection("guestPrivate").doc(uid));
+    // 裏のタグ（guestAdmin.backTags。タグを移したときに仮登録の行にも付く）は外す（人数に数えないため）。
+    //   guestAdmin のほかの項目（参照用の顔写真の場所など）には触らない
+    const adminRef = db.collection("guestAdmin").doc(uid);
+    const adminSnap = await adminRef.get();
+    if (adminSnap.exists && adminSnap.get("backTags") !== undefined) db2.update(adminRef, { backTags: FieldValue.delete() });
     await db2.commit();
     return NextResponse.json({ ok: true, uid });
   }
@@ -155,11 +161,12 @@ async function handle(req: Request) {
     const toUid = typeof body.toUid === "string" ? body.toUid : "";
     if (!fromUid || !toUid || fromUid === toUid) return fail("統合元と統合先が不正です", 400);
     if (!isPreRegisteredUid(fromUid)) return fail("統合元は仮ゲストのみ指定できます", 400);
-    const [fromSnap, toSnap, fromPriv, toPriv] = await Promise.all([
+    const [fromSnap, toSnap, fromPriv, toPriv, fromAdmin] = await Promise.all([
       db.collection("guests").doc(fromUid).get(),
       db.collection("guests").doc(toUid).get(),
       db.collection("guestPrivate").doc(fromUid).get(),
       db.collection("guestPrivate").doc(toUid).get(),
+      db.collection("guestAdmin").doc(fromUid).get(),
     ]);
     if (!fromSnap.exists) return fail("統合元が見つかりません", 404);
     if (!toSnap.exists) return fail("統合先が見つかりません", 404);
@@ -215,6 +222,19 @@ async function handle(req: Request) {
       if (applied.claimsUpdated) {
         carry.claimsUpdatedAt = FieldValue.serverTimestamp();
       }
+    }
+
+    /**
+     * ★裏のタグ（guestAdmin.backTags。config/back-tags.ts）も引き継ぐ★ 和集合。Claims・guests.tags には入れない。
+     *   統合元からは消す（同じ人を二重に数えないため）。
+     */
+    const fromBack = cleanBackTagIds(fromAdmin.get("backTags"));
+    if (fromBack.length > 0) {
+      await db.collection("guestAdmin").doc(toUid).set(
+        { uid: toUid, backTags: FieldValue.arrayUnion(...fromBack), updatedAt: FieldValue.serverTimestamp() },
+        { merge: true },
+      );
+      await db.collection("guestAdmin").doc(fromUid).set({ backTags: FieldValue.delete(), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     }
 
     await db.collection("guests").doc(toUid).set(carry, { merge: true });

@@ -417,6 +417,9 @@ table("guestAdmin: 管理者だけ（運営メモ）", [
   ["anon", DENY, "読めない", get("guestAdmin/u_guest")],
   ["guest", DENY, "書けない", set("guestAdmin/u_guest", { aiMemo: "x" })],
   ["admin", DENY, "管理者もクライアントからは書けない", set("guestAdmin/u_guest", { aiMemo: "x" })],
+  // 裏のタグ（guestAdmin.backTags。app/web/src/config/back-tags.ts）。本人にも見せない
+  ["guest", DENY, "自分の裏のタグ（backTags）を一覧で探せない", list("guestAdmin", where("backTags", "array-contains", "c_0000beef"), limit(10))],
+  ["admin", DENY, "管理者もクライアントからは裏のタグを書けない", set("guestAdmin/u_guest", { backTags: ["c_0000beef"] })],
 ]);
 
 table("faces: 管理者だけ（顔の座標）", [
@@ -528,6 +531,12 @@ table("サーバー専用（クライアントからは管理者も触れない�
   ["guest", DENY, "reactionTimes: 自分の記録を書けない（タイムの自己申告）", set("reactionTimes/u_guest", { uid: "u_guest", reactionMs: 100 })],
   ["guest", DENY, "reactionTimes: 自分の記録を書き換えられない", update("reactionTimes/u_guest", { reactionMs: 100 })],
   ["pending", DENY, "reactionTimes: 承認前のゲストも書けない", set("reactionTimes/u_pending", { uid: "u_pending", reactionMs: 100 })],
+  // 裏のタグ（承認後の写真の分け方だけに使うタグ。app/web/src/config/back-tags.ts）。名前はゲストに見せない（本人にも）。
+  //   読み書きはサーバーの /api/admin/back-tags だけ。誰に付いているかは guestAdmin.backTags（上の guestAdmin の表）
+  ...lockedDown("backTags", "backTags/c_0000beef"),
+  ["pending", DENY, "backTags: 承認前のゲストも読めない", get("backTags/c_0000beef")],
+  ["couple", DENY, "backTags: admin でなければ読めない", list("backTags", limit(10))],
+  ["anon", DENY, "backTags: 未ログインは読めない", get("backTags/c_0000beef")],
   ...lockedDown("redeemAttempts", "redeemAttempts/x1"),
   // 投稿の削除で消した高画質版の印（Issue #122）。webhook だけが読む。消した写真のキーのハッシュが ID
   ...lockedDown("deletedMedia", "deletedMedia/d1"),

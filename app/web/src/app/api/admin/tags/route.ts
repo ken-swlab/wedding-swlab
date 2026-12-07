@@ -163,6 +163,8 @@ async function _PATCH(req: Request) {
     if (!builtin) {
       const snap = await ref.get();
       if (!snap.exists) return fail("そのタグは存在しません", 404);
+      // ★裏のタグに移したタグは変えない★（名前を消してある。戻すと名前が空のタグが選択肢に出る。config/back-tags.ts）
+      if (snap.get("movedToBack") === true) return fail("裏のタグに移したタグは変えられません", 400);
     }
     // 名前を変える・戻すときは、ほかのタグ（隠していないもの）と同じ名前にしない
     const nextLabel = typeof patch.label === "string" ? patch.label : null;

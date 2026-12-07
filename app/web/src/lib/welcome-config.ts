@@ -8,7 +8,8 @@
  *     messages: { "c_xxxxxxxx": "〇〇大水泳部のみんなへ" }, // タグごとの一言（任意）
  *   }
  *
- * ★タグの優先順は、タグの管理（/admin/tags）の並び順★（Issue #248）上ほど優先。以前の priority（Issue #215）は
+ * byTag・messages のキーには、裏のタグ（config/back-tags.ts）の ID も入る（どちらも c_ + 8 桁の形。重ならない）。
+ * ★タグの優先順は、タグの管理（/admin/tags）の並び順★（Issue #248）上ほど優先。裏のタグはその前（withBackTagOrder）。以前の priority（Issue #215）は
  *   読み込みで無視し（残っていても壊れない）、保存では書かない。並び順は呼び出し側が pickWelcome に渡す
  *   （サーバーは lib/tags-server.ts の welcomeTagOrder、画面は tags の購読の並び順）。
  *
@@ -77,6 +78,16 @@ export function welcomeTagOrder(tagOrder: readonly string[], tags: readonly stri
   const rest = [...has].filter((t) => !GENERIC_TAGS.has(t) && !rankedSet.has(t)).sort();
   const generic = [...has].filter((t) => GENERIC_TAGS.has(t)).sort();
   return [...ranked, ...rest, ...generic];
+}
+
+/**
+ * 裏のタグ（config/back-tags.ts）を先に置いた優先順。
+ * ★裏のタグ（裏のタグの並び順）→ ふつうのタグ（タグの管理の並び順）★ 裏のタグは部活の代など、ふつうのタグを
+ *   細かく分けたものなので先に見る。同じ ID が両方にあれば前を残す（移したタグは tags にも残っている）。
+ *   pickWelcome には、本人の裏のタグもふつうのタグと一緒に tags として渡す。
+ */
+export function withBackTagOrder(backOrder: readonly string[], tagOrder: readonly string[]): string[] {
+  return [...new Set([...backOrder, ...tagOrder])];
 }
 
 /**

@@ -14,6 +14,8 @@ import {
   withoutSystemTags,
 } from "@/config/tags";
 import { refreshTagCache, toTagDef, useTags, type CustomTagDoc } from "@/lib/tags-client";
+import { useBackTags } from "@/lib/back-tags-client";
+import { MAX_BACK_TAGS_PER_GUEST } from "@/config/back-tags";
 import { useVisualViewportFrame } from "@/hooks/useVisualViewportFrame";
 
 type Props = {
@@ -21,7 +23,18 @@ type Props = {
   onChange: (tags: string[]) => void;
   disabled?: boolean;
   max?: number;
+  /**
+   * "back" は裏のタグ（config/back-tags.ts。guestAdmin.backTags）。選択肢は /api/admin/back-tags の一覧で、
+   * ここからは作らない（作るのはタグの管理）。ふつうのタグと見分けられるよう、点線の枠で出す。
+   */
+  kind?: "tags" | "back";
 };
+
+/** 選択肢の1行 */
+type Option = { id: string; label: string; className: string; community?: boolean };
+
+/** 裏のタグのチップ（無彩色・点線の枠。ふつうのタグの色と見分ける） */
+const BACK_CHIP = "border border-dashed border-stone-400 bg-white text-stone-600";
 
 const PANEL_W = 256;
 /** スマホ幅、またはタッチ操作の端末（横向きの iPhone・iPad も含む）ではボトムシートで出す */
@@ -31,9 +44,14 @@ export function TagPicker({
   value,
   onChange,
   disabled = false,
-  max = MAX_TAGS_PER_GUEST,
+  max: maxProp,
+  kind = "tags",
 }: Props) {
+  const back = kind === "back";
+  const max = maxProp ?? (back ? MAX_BACK_TAGS_PER_GUEST : MAX_TAGS_PER_GUEST);
   const { allTags } = useTags();
+  const backTags = useBackTags(back);
+  const backLabel = useMemo(() => new Map(backTags.tags.map((t) => [t.id, t.label])), [backTags.tags]);
   const [open, setOpen] = useState(false);
   // 開いた時点で決める。true ならボトムシート、false なら「＋」の下のポップオーバー（PC）
   const [sheet, setSheet] = useState(false);
@@ -103,11 +121,14 @@ export function TagPicker({
   // キーボードが開いたら、シートの枠を見えている範囲に縮める（シートがキーボードのすぐ上に来る）
   useVisualViewportFrame(frameRef, open && sheet);
 
-  const addable = useMemo(
-    // ★仕組み用のタグ（「承認済」）は付け外しの選択肢に出さない★（Issue #204）承認・停止のときに
-    //   サーバー（update-guest）が自動で付け外しする
-    () => allTags.filter((t) => !t.system && !value.includes(t.id)),
-    [allTags, value],
+  const addable = useMemo<Option[]>(
+    () =>
+      back
+        ? backTags.tags.filter((t) => !value.includes(t.id)).map((t) => ({ id: t.id, label: t.label, className: BACK_CHIP }))
+        : // ★仕組み用のタグ（「承認済」）は付け外しの選択肢に出さない★（Issue #204）承認・停止のときに
+          //   サーバー（update-guest）が自動で付け外しする
+          allTags.filter((t) => !t.system && !value.includes(t.id)),
+    [back, backTags.tags, allTags, value],
   );
   const full = value.length >= max;
 
@@ -167,9 +188,11 @@ export function TagPicker({
   const body = (
     <>
       {sheet && creating ? null : full ? (
-        <p className={`p-2 text-rose-600 ${sheet ? "text-sm" : "text-[11px]"}`}>タグは1人 {max} 個までです</p>
+        <p className={`p-2 text-rose-600 ${sheet ? "text-sm" : "text-[11px]"}`}>{back ? "裏のタグ" : "タグ"}は1人 {max} 個までです</p>
       ) : addable.length === 0 ? (
-        <p className={`p-2 text-stone-400 ${sheet ? "text-sm" : "text-[11px]"}`}>追加できるタグがありません</p>
+        <p className={`p-2 text-stone-400 ${sheet ? "text-sm" : "text-[11px]"}`}>
+          {back ? (backTags.loaded ? "追加できる裏のタグがありません（タグの管理で作れます）" : "読み込んでいます…") : "追加できるタグがありません"}
+        </p>
       ) : (
         <div className={`space-y-0.5 overflow-y-auto ${sheet ? "max-h-[40dvh] overscroll-contain" : "max-h-48"}`}>
           {addable.map((t) => (
@@ -195,6 +218,7 @@ export function TagPicker({
         </div>
       )}
 
+      {!back && (
       <div className={sheet && creating ? "" : "mt-1 border-t border-stone-100 pt-1"}>
         {!creating ? (
           <button
@@ -287,6 +311,7 @@ export function TagPicker({
           </div>
         )}
       </div>
+      )}
     </>
   );
 
@@ -299,7 +324,7 @@ export function TagPicker({
       ref={frameRef}
       role="dialog"
       aria-modal="true"
-      aria-label="タグを追加"
+      aria-label={back ? "裏のタグを追加" : "タグを追加"}
       onClick={(e) => {
         if (e.target === e.currentTarget && !busy) close();
       }}
@@ -311,7 +336,7 @@ export function TagPicker({
         style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
       >
         <div className="flex items-center justify-between pl-2">
-          <p className="text-sm font-medium text-stone-800">{creating ? "新しいタグを作成" : "タグを追加"}</p>
+          <p className="text-sm font-medium text-stone-800">{creating ? "新しいタグを作成" : back ? "裏のタグを追加" : "タグを追加"}</p>
           <button
             type="button"
             disabled={busy}
@@ -338,22 +363,23 @@ export function TagPicker({
     <div className="flex flex-wrap items-center gap-1">
       {/* ★仕組み用のタグは並べないが、value からは消さない★ 外すときは value から1つだけ除くので、
           隠したタグはそのまま保存される（Issue #204） */}
-      {withoutSystemTags(value).map((t) => {
-        const d = tagDef(t);
-        // ★名前がまだ分からないカスタムタグは ID を出さない★（Issue #231）文字のない灰色の枠にする。
-        //   useTags で辞書が届いたら描き直される。外す「×」は残す
-        const pending = isTagPending(t);
+      {(back ? value : withoutSystemTags(value)).map((t) => {
+        // ★名前がまだ分からないタグは ID を出さない★（Issue #231）文字のない灰色の枠にする。
+        //   useTags（裏のタグは useBackTags）で一覧が届いたら描き直される。外す「×」は残す
+        const label = back ? (backLabel.get(t) ?? "") : tagDef(t).label;
+        const pending = back ? !label : isTagPending(t);
+        const tone = back ? BACK_CHIP : `ring-1 ring-inset ${tagDef(t).className}`;
         return (
           <span
             key={t}
-            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${pending ? "bg-stone-100 ring-stone-200" : d.className}`}
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${pending ? "bg-stone-100 ring-1 ring-inset ring-stone-200" : tone}`}
           >
-            {pending ? <span aria-hidden className="inline-block w-9">&nbsp;</span> : d.label}
+            {pending ? <span aria-hidden className="inline-block w-9">&nbsp;</span> : label}
             {!disabled && (
               <button
                 type="button"
                 onClick={() => onChange(value.filter((x) => x !== t))}
-                aria-label={pending ? "タグを外す" : `${d.label} を外す`}
+                aria-label={pending ? "タグを外す" : `${label} を外す`}
                 // タッチ端末では、見た目を変えずに当たり判定だけ広げる（チップが並ぶので 44px の箱は置けない）
                 className="relative opacity-50 hover:opacity-100 pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-3"
               >
@@ -368,11 +394,11 @@ export function TagPicker({
           ref={btnRef}
           type="button"
           onClick={toggle}
-          aria-label="タグを追加"
+          aria-label={back ? "裏のタグを追加" : "タグを追加"}
           aria-expanded={open}
           className="relative rounded-full border border-dashed border-stone-300 bg-white px-2 py-0.5 text-[11px] text-stone-400 hover:border-stone-400 hover:text-stone-600 pointer-coarse:px-3 pointer-coarse:py-1 pointer-coarse:text-sm pointer-coarse:after:absolute pointer-coarse:after:-inset-x-3 pointer-coarse:after:-inset-y-3"
         >
-          ＋
+          {back ? "＋ 裏" : "＋"}
         </button>
       )}
       {open && (sheet || pos) && typeof document !== "undefined" && createPortal(panel, document.body)}
