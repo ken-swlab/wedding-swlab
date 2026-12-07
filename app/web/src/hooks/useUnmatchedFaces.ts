@@ -8,6 +8,7 @@ import {
 import { db } from "@/lib/firebase";
 import { FACE_UNMATCHED_PAGE as PAGE } from "@/config/faces";
 import type { BoundingBox, FaceDoc } from "@/types/faces";
+import { toMetrics } from "@/lib/face-metrics-client";
 
 export function useUnmatchedFaces(enabled: boolean) {
   const [faces, setFaces] = useState<FaceDoc[]>([]);
@@ -45,6 +46,7 @@ export function useUnmatchedFaces(enabled: boolean) {
               authorName: v.authorName ?? "ゲスト",
               postText: v.postText ?? "",
               createdAt: v.createdAt ?? null,
+              metrics: toMetrics(v.metrics),
             };
           }),
         );

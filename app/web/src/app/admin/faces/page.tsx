@@ -10,6 +10,7 @@ import { useUnmatchedFaces } from "@/hooks/useUnmatchedFaces";
 import { useFacePeople } from "@/hooks/useFacePeople";
 import { MatchedFacesPanel } from "@/components/admin/MatchedFacesPanel";
 import { FaceContext, FaceThumbnail } from "@/components/admin/FaceThumbnail";
+import { FaceMetricsList } from "@/components/admin/FaceMetricsList";
 import { compareGuests } from "@/lib/roster";
 import { adminName, adminSubName } from "@/lib/names";
 // from "@/lib/roster";
@@ -21,9 +22,11 @@ import { FACE_RATE_LIMIT_WAIT_MS, FACE_UNMATCHED_PAGE } from "@/config/faces";
 
 type RetryTotals = { scanned: number; matched: number; noMatch: number; ignored: number; unreadable: number };
 type ScanTotals = { read: number; processed: number; failed: number };
+type MeasureTotals = { read: number; posts: number; images: number; updated: number; held: number; failed: number };
 type Job =
   | { kind: "retry"; running: boolean; cancelled?: boolean; totals: RetryTotals; error?: string; note?: string }
-  | { kind: "scan"; running: boolean; cancelled?: boolean; totals: ScanTotals; error?: string };
+  | { kind: "scan"; running: boolean; cancelled?: boolean; totals: ScanTotals; error?: string }
+  | { kind: "measure"; running: boolean; cancelled?: boolean; totals: MeasureTotals; error?: string };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -58,6 +61,11 @@ function jobText(job: Job): string {
     const t = job.totals;
     const head = job.running ? `再判定中… ${t.scanned} 件` : `再判定 ${t.scanned} 件`;
     return `${head}（紐付いた ${t.matched}・該当なし ${t.noMatch}・自動で無視 ${t.ignored}・画像を読めない ${t.unreadable}）`;
+  }
+  if (job.kind === "measure") {
+    const t = job.totals;
+    const head = job.running ? `写りを測り直し中… ${t.read} 投稿を確認` : `写りの測り直し ${t.read} 投稿を確認`;
+    return `${head}（測った写真 ${t.images}・値を書いた顔 ${t.updated}・保留で記録 ${t.held}${t.failed ? `・失敗 ${t.failed}` : ""}）`;
   }
   const t = job.totals;
   const head = job.running ? `再スキャン中… ${t.read} 投稿を確認` : `再スキャン ${t.read} 投稿を確認`;
@@ -182,6 +190,28 @@ export default function AdminFacesPage() {
     }
   }, [loadTotal]);
 
+  /** 顔ごとの写りの値を測り直す（Issue #342）。基準は変えない。終わったら処理済みの一覧も読み直す（保留の顔が増える） */
+  const measure = useCallback(async () => {
+    cancelRef.current = false;
+    const totals: MeasureTotals = { read: 0, posts: 0, images: 0, updated: 0, held: 0, failed: 0 };
+    setJob({ kind: "measure", running: true, totals: { ...totals } });
+    try {
+      await runPaged(
+        (cursor) => post("/api/admin/faces/measure", { cursor }) as Promise<Partial<MeasureTotals> & { cursor?: string | null }>,
+        (r) => {
+          for (const k of Object.keys(totals) as (keyof MeasureTotals)[]) totals[k] += Number(r[k] ?? 0);
+          setJob({ kind: "measure", running: true, totals: { ...totals } });
+        },
+        () => cancelRef.current,
+      );
+      setJob({ kind: "measure", running: false, cancelled: cancelRef.current, totals: { ...totals } });
+    } catch (e) {
+      setJob({ kind: "measure", running: false, totals: { ...totals }, error: e instanceof Error ? e.message : "失敗しました" });
+    } finally {
+      reloadPeople();
+    }
+  }, [reloadPeople]);
+
   // 画面を離れたら止める
   useEffect(() => () => { cancelRef.current = true; }, []);
 
@@ -241,6 +271,15 @@ export default function AdminFacesPage() {
                 className="min-h-11 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-100 disabled:opacity-50"
               >
                 {running && job?.kind === "scan" ? "実行中…" : "未検出を再スキャン"}
+              </button>
+              <button
+                type="button"
+                onClick={() => void measure()}
+                disabled={running}
+                title="全部の写真の顔を測り直し、シャープさ・向き・大きさを記録します（基準は変えません）"
+                className="min-h-11 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-100 disabled:opacity-50"
+              >
+                {running && job?.kind === "measure" ? "測定中…" : "顔の写りを測り直す"}
               </button>
             </div>
           </div>
@@ -316,11 +355,12 @@ export default function AdminFacesPage() {
                     {picking.authorName} の投稿
                   </p>
                   <p className="truncate text-[11px] text-white/40">
-                    確度 {Math.round(picking.confidence)}%
+                    確度 {picking.confidence.toFixed(2)}
                   </p>
                 </div>
               </div>
               <FaceContext src={rehost(picking.imageUrl)} box={picking.boundingBox} showWidth />
+              <FaceMetricsList metrics={picking.metrics} />
               {picking.postId && (
                 <a href={postPath(picking.postId)} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center self-start rounded-full bg-white px-4 text-sm font-semibold text-stone-900 hover:bg-stone-200">
                   投稿を開く（新しいタブ）

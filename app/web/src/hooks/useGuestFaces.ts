@@ -7,6 +7,7 @@ import {
 import { db } from "@/lib/firebase";
 import { FACE_UNMATCHED_PAGE } from "@/config/faces";
 import type { BoundingBox, FaceDoc } from "@/types/faces";
+import { toMetrics } from "@/lib/face-metrics-client";
 
 function toFace(d: QueryDocumentSnapshot): FaceDoc {
   const v = d.data();
@@ -16,6 +17,7 @@ function toFace(d: QueryDocumentSnapshot): FaceDoc {
     autoMatched: v.autoMatched === true, similarity: v.similarity ?? 0, awsFaceId: v.awsFaceId ?? "",
     authorUid: v.authorUid ?? "", authorName: v.authorName ?? "ゲスト", postText: v.postText ?? "", createdAt: v.createdAt ?? null,
     autoIgnored: v.autoIgnored === true, ignoredReason: typeof v.ignoredReason === "string" ? v.ignoredReason : undefined,
+    metrics: toMetrics(v.metrics),
   };
 }
 

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { FaceContext } from "@/components/admin/FaceThumbnail";
+import { FaceMetricsList } from "@/components/admin/FaceMetricsList";
 import { postPath } from "@/config/guestbook";
 import { rehost } from "@/lib/media-url";
 import { IGNORED, type FaceDoc } from "@/types/faces";
@@ -8,6 +9,7 @@ import { IGNORED, type FaceDoc } from "@/types/faces";
 /** 自動で無視した理由（lib/face-standard.ts の FaceIssue）の表示 */
 export const IGNORED_REASON: Record<string, string> = {
   small: "顔が小さい", low_confidence: "顔の確度が低い", pose: "横を向いている", blurry: "ぼやけている",
+  held: "保留（基準の見直し待ち）",
 };
 
 /**
@@ -39,11 +41,12 @@ export function FaceDetailDialog({ face, label, onClose, onUnmatch, busy }: {
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <p className="truncate font-serif text-base text-white">{label}</p>
-            <p className="truncate text-xs text-white/50">{detail}・確度 {Math.round(face.confidence)}%・{face.authorName} の投稿</p>
+            <p className="truncate text-xs text-white/50">{detail}・{face.authorName} の投稿</p>
           </div>
           <button type="button" onClick={onClose} aria-label="閉じる" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/10 text-lg text-white/70 hover:bg-white/20">×</button>
         </div>
         <FaceContext src={rehost(face.imageUrl)} box={face.boundingBox} showWidth />
+        <FaceMetricsList metrics={face.metrics} />
         {face.postText && <p className="text-xs leading-relaxed text-white/60">{face.postText}</p>}
         <div className="flex flex-wrap gap-2">
           {face.postId && (

@@ -53,3 +53,17 @@ export const FACE_RATE_LIMIT_WAIT_MS = 10_000;
 
 /** 処理済みの人ごとの一覧で、1人あたりに出す新しい顔の数（Issue #326） */
 export const FACE_PEOPLE_SAMPLES = 6;
+
+/**
+ * 顔の記録を作る下限（Issue #342）。基準（上の FACE_MIN_*）に合わない顔も、ここを超えれば
+ * 「自動で無視（理由つき）」として記録を残し、写りの値（metrics）を付ける。基準を決め直す（#343）ときに見直せるように。
+ * ★ここより小さい・確度の低い検出は記録しない★ 模様や看板の顔まで残すと、無視した顔の一覧が埋まる。
+ */
+export const FACE_RECORD_MIN_CONFIDENCE = 90;
+export const FACE_RECORD_MIN_WIDTH_PX = 40;
+
+/** 写りの測り直し（/api/admin/faces/measure）1回で測る投稿の数 */
+export const FACE_MEASURE_BATCH = 3;
+
+/** 測り直しで、今ある顔の記録と同じ顔とみなす枠の重なり（IoU） */
+export const FACE_MATCH_IOU = 0.5;

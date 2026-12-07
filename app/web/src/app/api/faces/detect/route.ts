@@ -4,6 +4,8 @@ import { admin } from "@/lib/firebase-admin";
 import { background } from "@/lib/background";
 import { cursorOf, cursorValues, rebuildDetectedUserIds } from "@/lib/faces-server";
 import { keyUrl } from "@/lib/media-url";
+import { worthRecording } from "@/lib/face-metrics";
+import { IGNORED } from "@/types/faces";
 import { FACE_JOB_BUDGET_MS, FACE_SCAN_BATCH, FACE_SCAN_READ_LIMIT } from "@/config/faces";
 import {
   cropFace, detectFaces, ensureCollection, fetchImageBytes, normalizeImage,
@@ -73,14 +75,16 @@ async function processPost(postId: string): Promise<{ faces: number; auto: numbe
     const src = keyUrl(m.storagePath) ?? m.url!;
     const raw = await fetchImageBytes(src);
     const img = await normalizeImage(raw);
-    const faces = await detectFaces(img);
+    // ★基準に合わない顔も、記録する値を超えれば「自動で無視（理由つき）」として残す★（Issue #342）
+    //   写りの値（metrics）を付けておき、基準を決め直す（#343）ときに見直せるようにする。基準に合う顔の扱いは今までどおり。
+    const faces = (await detectFaces(img)).filter((f) => f.issue === null || worthRecording(f.metrics));
 
     for (let n = 0; n < faces.length; n++) {
       const f = faces[n];
       let matchedGuestId: string | null = null;
       let similarity = 0;
 
-      if (canSearch) {
+      if (canSearch && f.issue === null) {
         try {
           const crop = await cropFace(img, f.boundingBox);
           if (crop) {
@@ -105,9 +109,13 @@ async function processPost(postId: string): Promise<{ faces: number; auto: numbe
           imageUrl: src,
           boundingBox: f.boundingBox,
           confidence: f.confidence,
-          matchedGuestId,
+          matchedGuestId: f.issue ? IGNORED : matchedGuestId,
           autoMatched: matchedGuestId !== null,
           similarity,
+          ...(f.issue
+            ? { autoIgnored: true, ignoredReason: f.issue, ignoredAt: FieldValue.serverTimestamp() }
+            : {}),
+          metrics: { ...f.metrics, measuredAt: FieldValue.serverTimestamp() },
           authorUid: data.authorUid ?? "",
           authorName: data.authorName ?? "ゲスト",
           postText: String(data.text ?? "").slice(0, 120),
