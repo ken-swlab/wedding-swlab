@@ -13,7 +13,7 @@ import type { BackTagWithCount } from "@/types/back-tags";
  * ★ゲストには、名前も付いていることも見えない★（本人にも）。承認後の写真の分け方だけに使う。
  * ★並び順は承認後の写真の優先順★ ふつうのタグより先に見る（上ほど優先）。
  * ★書き込みは /api/admin/back-tags だけ★（backTags は Rules に書いていないので、Firestore から直接は読み書きできない）。
- * 人に付けるのはゲスト管理の「＋ 裏」（update-guest の backTags）。消す・隠すは作らない（名前は直せる）。
+ * 人に付けるのはゲスト管理・招待予定者リストの「＋ 裏」（update-guest の backTags）。消す・隠すは作らない（名前は直せる）。
  */
 
 const BTN = "min-h-11 touch-manipulation rounded-full px-3 text-xs";
@@ -93,7 +93,7 @@ export function BackTagList({ enabled, onToast }: { enabled: boolean; onToast: (
       )}
 
       <p className="mt-1.5 text-[11px] leading-relaxed text-stone-500">
-        承認後の写真では、ふつうのタグより先に見ます（上ほど優先）。人に付けるのは、ゲスト管理の「＋ 裏」です。
+        承認後の写真では、ふつうのタグより先に見ます（上ほど優先）。人に付けるのは、ゲスト管理か招待予定者リストの「＋ 裏」です（ログイン前の人は招待予定者リストで）。
       </p>
 
       {editing && (
