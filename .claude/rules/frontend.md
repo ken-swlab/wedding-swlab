@@ -15,6 +15,9 @@ paths:
 
 ## ログインとセッション
 - `useLiffAuth`: LIFF → `liff.getIDToken()` → `POST /api/auth/line` → `signInWithCustomToken`。`@line/liff` は動的 import（SSR で読まない）。`/invitation` はページを開いただけではログインを始めない。
+  - **LIFF ブラウザの外（LINE アプリ内のブラウザ・Safari・Chrome）では、期限切れの ID トークンを送らない**（Issue #352）: SDK は ID トークン（約1時間）を端末に残し、期限が切れても取り直さない（`liff.isLoggedIn()` はアクセストークン（30日）だけを見る）。送る前に `lib/line-login.ts` の `idTokenNeedsRefresh`（残りが `ID_TOKEN_REFRESH_MARGIN_SEC` を切ったら）で確かめ、切れていれば `liff.logout()` → `liff.login()` でログインし直す。サーバーが 401 を返したときも同じ。**自動のやり直しはそのタブで1回だけ**（sessionStorage の `liff_relogin_done`）で、やり直したあとは期限を確かめずに送る（端末の時計のずれで止まらない）。LIFF ブラウザの中（`liff.isInClient()`）ではしない。
+  - LINE のログイン画面から戻ってきたら（押した印 `liff_login_attempted` がある）、押し直さずに続ける。途中でやめて戻った（戻りのクエリが無い・bfcache から戻った）ら、エラーを出さずに入口を押せる状態に戻す。キャンセルで戻った（`error` 付き）ら日本語の文言を出す。LINE の戻りのクエリ（`code`・`error` など）は `liff.init` のあとで URL から外す（`to`・`liff.state` は残す）。LINE の SDK・Firebase の英語のエラー文は画面に出さない。
+  - 失敗したら、また「LINE でログイン」を押せる。401 のあとに押したら、記録を消してからログインし直す。
 - `useGuestSession`: claims の `tags` / `admin` と、`guests/{uid}`・`guestPrivate/{uid}` の `isActive`・`invitationKind`（Issue #240）・`textScale`（Issue #243）・`photoIntroSeen`（Issue #272）・`closeHintSeen`（Issue #273）を購読する。`claimsUpdatedAt` が増えたらトークンを取り直す（承認やタグ変更がこれで画面に届く）。Context ではないので、呼ぶたびに購読が増える点に注意。
 - 管理者かどうかは `claims.admin === true` だけで決める。
 - 起動（Issue #250）: ゲストの画面は Firebase のログイン（端末に残ったもの）だけを見て出し、LINE の確認（`liff.init`）は待たない。**ゲストの画面（入口の `/invitation` の外）で `liff.init` を呼ばない**（LINE アプリの中では自動のログインの戻り先が入口の外になり、access.line.me が 400 を返す。以前の `useLineAccountCheck` はこの理由でやめた）。`useGuestSession` は前回のプロフィール（guests の公開して困らない値だけ）を端末に覚え、届くまではそれで行き先を決める（届いた値で上書きする）。
