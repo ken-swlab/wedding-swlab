@@ -27,6 +27,11 @@ updates:
     ignore:
       - dependency-name: firebase-admin
         update-types: ["version-update:semver-major"]
+    # ★@sentry/nextjs 10 系の間は、package.json の overrides で Sentry の部品の下の glob を 14 系、terser を 5.51.3 以上にしている（Issue #339）★
+    #   10 系の最新（10.78）の @sentry/bundler-plugins は glob を ^13 に固定していて、glob の脆弱性（moderate）は 14.0.6 で直る。
+    #   glob 13 → 14 はメジャー更新だが、Sentry が使う glob() の形は同じで、ビルドのとき（ソースマップを集める）にしか使わない。
+    #   上げる範囲は @sentry/bundler-plugins の下だけに絞っている。@sentry/nextjs を 11 系に上げるときは、この 2 つの overrides を外す
+    #   （11 系は glob ^14.0.6 を使い、webpack・terser を持たない）。
     commit-message:
       prefix: "chore(deps)"
     labels: [dependencies]
