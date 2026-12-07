@@ -19,6 +19,10 @@ export const MAX_DETECT_BYTES = 5 * 1024 * 1024;
 export const MATCH_THRESHOLD = FACE_MATCH_THRESHOLD;
 export const FACE_CROP_PADDING = 0.4;
 export const MIN_CROP_PX = 80;
+/** 顔の幅の下限（40px）で切り抜きが小さくなる分を、照合の前にこの大きさまで拡大する（Issue #343） */
+export const MIN_CROP_UPSCALE_PX = 160;
+/** これより小さい切り抜きは、拡大しても照合にならないので使わない */
+export const MIN_CROP_SOURCE_PX = 40;
 
 export type Box = { Left: number; Top: number; Width: number; Height: number };
 export type NormalizedImage = { data: Buffer; width: number; height: number };
@@ -184,6 +188,7 @@ export async function detectFaces(img: NormalizedImage): Promise<DetectedFace[]>
     metrics: metrics[i],
     issue: faceStandardIssue({
       boxWidth: f.box.Width, imageWidth: img.width, confidence: f.confidence, yaw: f.yaw, sharpness: f.sharpness,
+      relativeSize: metrics[i].relativeSize,
     }),
   }));
 }
@@ -205,12 +210,18 @@ export async function cropFace(img: NormalizedImage, box: Box): Promise<Buffer |
   const width = Math.round(Math.min(side, W - left));
   const height = Math.round(Math.min(side, H - top));
 
-  if (width < MIN_CROP_PX || height < MIN_CROP_PX) return null;
+  if (width < MIN_CROP_SOURCE_PX || height < MIN_CROP_SOURCE_PX) return null;
 
-  return sharp(img.data)
-    .extract({ left, top, width, height })
-    .jpeg({ quality: 92 })
-    .toBuffer();
+  /**
+   * ★小さい切り抜きは拡大してから渡す★（Issue #343）
+   *   顔の幅の下限を 40px にしたので、余白を足しても 56px ほどの切り抜きがある。Rekognition は小さすぎる画像を
+   *   断るため、MIN_CROP_PX に満たないものは MIN_CROP_UPSCALE_PX まで拡大する（類似度のしきい値は変えない）。
+   */
+  const pipeline = sharp(img.data).extract({ left, top, width, height });
+  if (width < MIN_CROP_PX || height < MIN_CROP_PX) {
+    pipeline.resize(MIN_CROP_UPSCALE_PX, MIN_CROP_UPSCALE_PX, { fit: "fill", kernel: "lanczos3" });
+  }
+  return pipeline.jpeg({ quality: 92 }).toBuffer();
 }
 
 function sanitizeExternalId(id: string): string {

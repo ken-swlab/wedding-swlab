@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type CSSProperties } from "react";
 import type { BoundingBox } from "@/types/faces";
-import { FACE_MIN_WIDTH_PX } from "@/config/faces";
+import { FACE_FREE_WIDTH_PX, FACE_MIN_WIDTH_PX } from "@/config/faces";
 
 export function FaceThumbnail({
   src,
@@ -91,7 +91,7 @@ export function FaceContext({ src, box, showWidth = false }: { src: string; box:
       </div>
       {showWidth && naturalWidth > 0 && (
         <p className="mt-1.5 text-xs tabular-nums text-white/60">
-          顔の幅 約 {widthPx}px／写真の幅 {naturalWidth}px（顔とみなす基準は {FACE_MIN_WIDTH_PX}px 以上）
+          顔の幅 約 {widthPx}px／写真の幅 {naturalWidth}px（{FACE_FREE_WIDTH_PX}px 以上は顔とみなす。{FACE_MIN_WIDTH_PX}〜{FACE_FREE_WIDTH_PX - 1}px は比とシャープさも見る）
         </p>
       )}
     </div>

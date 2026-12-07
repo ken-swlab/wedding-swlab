@@ -20,7 +20,7 @@ import { rehost } from "@/lib/media-url";
 import { postPath } from "@/config/guestbook";
 import { FACE_RATE_LIMIT_WAIT_MS, FACE_UNMATCHED_PAGE } from "@/config/faces";
 
-type RetryTotals = { scanned: number; matched: number; noMatch: number; ignored: number; unreadable: number };
+type RetryTotals = { scanned: number; matched: number; noMatch: number; ignored: number; unreadable: number; restored: number };
 type ScanTotals = { read: number; processed: number; failed: number };
 type MeasureTotals = { read: number; posts: number; images: number; updated: number; held: number; failed: number };
 type Job =
@@ -60,7 +60,7 @@ function jobText(job: Job): string {
   if (job.kind === "retry") {
     const t = job.totals;
     const head = job.running ? `再判定中… ${t.scanned} 件` : `再判定 ${t.scanned} 件`;
-    return `${head}（紐付いた ${t.matched}・該当なし ${t.noMatch}・自動で無視 ${t.ignored}・画像を読めない ${t.unreadable}）`;
+    return `${head}（紐付いた ${t.matched}・該当なし ${t.noMatch}・無視から戻した ${t.restored}・自動で無視 ${t.ignored}・画像を読めない ${t.unreadable}）`;
   }
   if (job.kind === "measure") {
     const t = job.totals;
@@ -147,19 +147,24 @@ export default function AdminFacesPage() {
 
   const retry = useCallback(async () => {
     cancelRef.current = false;
-    const totals: RetryTotals = { scanned: 0, matched: 0, noMatch: 0, ignored: 0, unreadable: 0 };
+    const totals: RetryTotals = { scanned: 0, matched: 0, noMatch: 0, ignored: 0, unreadable: 0, restored: 0 };
     let note: string | undefined;
     setJob({ kind: "retry", running: true, totals: { ...totals } });
     try {
-      await runPaged(
-        (cursor) => post("/api/admin/faces/retry", { cursor }) as Promise<Partial<RetryTotals> & { cursor?: string | null; message?: string }>,
-        (r) => {
-          for (const k of Object.keys(totals) as (keyof RetryTotals)[]) totals[k] += Number(r[k] ?? 0);
-          if (r.message) note = String(r.message);
-          setJob({ kind: "retry", running: true, totals: { ...totals }, note });
-        },
-        () => cancelRef.current,
-      );
+      // ★未処理の照合が先、自動で無視した顔の見直しがあと★（Issue #343）
+      //   見直しで未処理に戻した顔は、その場で照合する。順番を逆にすると、戻した顔を未処理の照合でもう一度照合してしまう。
+      for (const phase of ["unmatched", "ignored"] as const) {
+        await runPaged(
+          (cursor) => post("/api/admin/faces/retry", { cursor, phase }) as Promise<Partial<RetryTotals> & { cursor?: string | null; message?: string }>,
+          (r) => {
+            for (const k of Object.keys(totals) as (keyof RetryTotals)[]) totals[k] += Number(r[k] ?? 0);
+            if (r.message) note = String(r.message);
+            setJob({ kind: "retry", running: true, totals: { ...totals }, note });
+          },
+          () => cancelRef.current,
+        );
+        if (cancelRef.current) break;
+      }
       setJob({ kind: "retry", running: false, cancelled: cancelRef.current, totals: { ...totals }, note });
     } catch (e) {
       setJob({ kind: "retry", running: false, totals: { ...totals }, note, error: e instanceof Error ? e.message : "失敗しました" });
@@ -262,7 +267,7 @@ export default function AdminFacesPage() {
                   <span className="ml-1 text-xs">（表示は新しい {FACE_UNMATCHED_PAGE} 件）</span>
                 )}
               </span>
-              <button type="button" onClick={() => void retry()} disabled={running} title="学習が進んだAIで、未処理の顔を最後までもう一度照合します" className="min-h-11 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-sm text-indigo-700 hover:bg-indigo-100 disabled:opacity-50">{running && job?.kind === "retry" ? "再判定中…" : "賢くなったAIで再判定"}</button>
+              <button type="button" onClick={() => void retry()} disabled={running} title="学習が進んだAIで、未処理の顔を最後までもう一度照合し、自動で無視した顔を今の基準で見直します" className="min-h-11 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-sm text-indigo-700 hover:bg-indigo-100 disabled:opacity-50">{running && job?.kind === "retry" ? "再判定中…" : "賢くなったAIで再判定"}</button>
               <button
                 type="button"
                 onClick={() => void rescan()}

@@ -3,28 +3,32 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { decodeCursor, encodeCursor, faceStandardIssue } from "../src/lib/face-standard.ts";
 
-const ok = { boxWidth: 0.05, imageWidth: 1920, confidence: 99 };
+const ok = { boxWidth: 0.05, imageWidth: 1920, confidence: 99.95 }; // 96px
 
-test("基準に合う顔は null", () => {
+test("50px 以上は確度と向きだけ。シャープさ・比は問わない", () => {
   assert.equal(faceStandardIssue(ok), null);
-  assert.equal(faceStandardIssue({ ...ok, yaw: -45, sharpness: 10 }), null);
+  assert.equal(faceStandardIssue({ ...ok, yaw: -45, sharpness: 3, relativeSize: 0.1 }), null);
+  assert.equal(faceStandardIssue({ ...ok, boxWidth: 50 / 1920 }), null);
 });
 
-test("顔の幅が 80px 未満は small", () => {
-  assert.equal(faceStandardIssue({ ...ok, boxWidth: 0.04 }), "small"); // 76.8px
+test("40px 未満は small", () => {
+  assert.equal(faceStandardIssue({ ...ok, boxWidth: 39 / 1920, sharpness: 90, relativeSize: 1 }), "small");
   assert.equal(faceStandardIssue({ ...ok, imageWidth: 0 }), "small");
-  assert.equal(faceStandardIssue({ ...ok, boxWidth: 80 / 1920 }), null);
 });
 
-test("信頼度 95 未満は low_confidence", () => {
-  assert.equal(faceStandardIssue({ ...ok, confidence: 94.9 }), "low_confidence");
-});
-
-test("横顔とぼやけ。分からないときは問わない", () => {
+test("確度 99.9 未満は low_confidence。横顔は pose", () => {
+  assert.equal(faceStandardIssue({ ...ok, confidence: 99.89 }), "low_confidence");
   assert.equal(faceStandardIssue({ ...ok, yaw: 46 }), "pose");
-  assert.equal(faceStandardIssue({ ...ok, yaw: -60 }), "pose");
-  assert.equal(faceStandardIssue({ ...ok, sharpness: 9.9 }), "blurry");
-  assert.equal(faceStandardIssue({ ...ok, yaw: null, sharpness: undefined }), null);
+  assert.equal(faceStandardIssue({ ...ok, yaw: null }), null);
+});
+
+test("40〜49px は比 0.5 以上・シャープさ 20 以上のときだけ", () => {
+  const small = { ...ok, boxWidth: 45 / 1920 };
+  assert.equal(faceStandardIssue({ ...small, relativeSize: 0.5, sharpness: 20 }), null);
+  assert.equal(faceStandardIssue({ ...small, relativeSize: 0.49, sharpness: 80 }), "background");
+  assert.equal(faceStandardIssue({ ...small, relativeSize: 0.9, sharpness: 19.9 }), "blurry");
+  assert.equal(faceStandardIssue({ ...small, relativeSize: null, sharpness: 50 }), "unmeasured");
+  assert.equal(faceStandardIssue(small), "unmeasured");
 });
 
 test("続きの位置は往復できる。不正な値は null", () => {
