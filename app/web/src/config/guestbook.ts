@@ -203,21 +203,20 @@ export const SWIPE_SLOP_PX = 10;
  */
 export const SWIPE_EDGE_GUARD_PX = 24;
 /**
- * ピンチで拡大していると見なす倍率（visualViewport.scale がこれより大きい）。Issue #302。
- * 拡大中は、写真のビューアの写真送り・閉じる操作（useSwipe）を止め、1本指の移動をブラウザに任せる（usePinchZoomed）。
+ * ページがブラウザのピンチで拡大されていると見なす倍率（visualViewport.scale がこれより大きい）。Issue #302。
+ * 拡大されたページでは、写真のビューアの写真送り・閉じる操作（useSwipe）を始めない。
+ * ビューアの中ではブラウザの拡大を止めている（Issue #348）ので、ビューアを開く前にページを拡大していたときのためだけに残す。
  */
 export const PINCH_ZOOMED_SCALE = 1.01;
 /**
- * 拡大中のダブルタップで等倍に戻す（Issue #325。lib/pinch-reset.ts）。
- * viewport の meta を「等倍まで」にし、等倍に戻るまで最大 ZOOM_RESET_MAX_MS 待ってから元に戻す。
- * ZOOM_RESET_NUDGE_MS たっても戻らなければ、width も数字に変えて読み直させる。
- * ★長くしても害は少ない★（その間ピンチで拡大できないだけ）。1回目の 350ms 決め打ちは LINE で戻らなかった。
+ * 写真のビューアのピンチ（Issue #348。Instagram と同じ「ピンチの間だけ拡大し、離すと戻る」。hooks/usePinchPeek.ts）。
+ * 拡大の上限・縮めたときの下限（倍率）と、指を離してから元に戻るまでの時間 (ms)。
  */
-export const ZOOM_RESET_NUDGE_MS = 400;
-export const ZOOM_RESET_MAX_MS = 1500;
-/** 初めて拡大したときの「ダブルタップで戻ります」を出しておく時間 (ms) と、見た印（端末ごと。localStorage） */
-export const ZOOM_RESET_HINT_MS = 3000;
-export const ZOOM_RESET_HINT_KEY = "hint:zoom-reset:v1";
+export const PINCH_PEEK_MAX_SCALE = 4;
+export const PINCH_PEEK_MIN_SCALE = 0.85;
+export const PINCH_PEEK_RETURN_MS = 220;
+/** ピンチのあと、この時間 (ms) はタップ（文字情報の出し入れ・ダブルタップのいいね）を数えない */
+export const PINCH_PEEK_TAP_GUARD_MS = 350;
 /** 投稿画面・コメントの書きかけを端末に残すまでの待ち (ms)。打つたびには書かない（Issue #273） */
 export const DRAFT_SAVE_DELAY_MS = 400;
 /** 閉じて開き直したとき、最後に見ていた画面へ戻すのは、前回からこの時間以内（Issue #273。lib/resume.ts） */
