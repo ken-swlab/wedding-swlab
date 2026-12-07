@@ -1,6 +1,6 @@
 "use client";
 
-import { usePinchZoomed } from "@/hooks/usePinchZoomed";
+import { usePinchPeek } from "@/hooks/usePinchPeek";
 import Image from "next/image";
 import { useAuthorProfile, useDateOnly } from "@/lib/profiles-client";
 import { fullDate } from "@/lib/post-time";
@@ -16,8 +16,6 @@ import {
   type SwipeState,
 } from "@/hooks/useSwipe";
 import { useDoubleTap } from "@/hooks/useDoubleTap";
-import { resetPinchZoom } from "@/lib/pinch-reset";
-import { ZoomResetHint } from "./ZoomResetHint";
 import { useBackToClose } from "@/hooks/useHistoryOverlay";
 import { useHeartBursts } from "./HeartBurst";
 import {
@@ -27,9 +25,7 @@ import {
   VIEWER_CLOSE_MS,
   VIEWER_OPEN_MS,
   VIEWER_PAGE_MS,
-  PINCH_ZOOMED_SCALE,
-  ZOOM_RESET_MAX_MS,
-  ZOOM_RESET_NUDGE_MS,
+  PINCH_PEEK_TAP_GUARD_MS,
 } from "@/config/guestbook";
 import { RichText } from "./RichText";
 
@@ -102,13 +98,12 @@ type DragMode = "dismiss" | "page";
  *   いいねのボタンや件数はここには置かない（閉じたあとの投稿の表示に反映される）。
  * ★重なり順を明示する★ 写真は z-0、ハートの演出は z-10、文字情報は z-20、見えない閉じるボタンは z-30。
  *   position の付いた写真の箱は、z-index が無いと DOM 順で後ろの操作系を覆ってしまう。
- * ★拡大中は、1本指で拡大した写真を動かせる★（Issue #302）ブラウザのピンチ拡大のまま、拡大している間だけ
- *   touch-action を pinch-zoom → manipulation（移動とピンチ）に変え、写真送り・閉じる操作（useSwipe）は止める
- *   （useSwipe は拡大中に始めない）。等倍に戻ったら元に戻る。pinch-zoom のままだと、1本指の移動をブラウザが受け付けない。
- *   左右 24px のガード・戻るで閉じる・動画のシークは、今までどおり。
- * ★拡大中のダブルタップは、いいねではなく等倍に戻す★（Issue #325。lib/pinch-reset.ts）
- *   ブラウザの拡大を戻す正式な方法は無いので、viewport の meta を等倍に戻るまで「等倍まで」にする。戻らないブラウザ
- *   （iOS の Safari）では何も起きず、今までどおりピンチで戻す。初めて拡大したときに1回だけ案内を出す（ZoomResetHint）。
+ * ★拡大は Instagram と同じ：ピンチしている間だけ拡大し、指を離すと戻る★（Issue #348。hooks/usePinchPeek.ts）
+ *   ブラウザ自体の拡大は、ページから等倍に戻せず戻り方が分かりにくかった（Issue #302・#325）ので、ビューアの中では
+ *   touch-action: none で止め、2本指は usePinchPeek、1本指（写真送り・閉じる）は useSwipe が受ける。
+ *   ピンチの間は文字情報を隠し、ピンチの直後（PINCH_PEEK_TAP_GUARD_MS）のタップは数えない。動画は拡大しない。
+ *   細かく見たい写真は、長押しで端末に保存して見てもらう（allow-callout を外さない）。
+ *   左右 24px のガード・戻るで閉じる・動画のシーク・ダブルタップのいいねは、今までどおり。
  * ★body 直下に portal で出す★ 詳細シートの展開中は親に transform が付き、
  *   その中の fixed は画面ではなくシートに固定されてしまう。
  */
@@ -133,7 +128,6 @@ export function MediaLightbox({
 }) {
   const doubleTap = useDoubleTap();
   const hearts = useHeartBursts();
-  const zoomed = usePinchZoomed();
   const author = useAuthorProfile(post.authorUid, { name: post.authorName, photoURL: post.authorPhotoURL });
   // ★新郎新婦の投稿は時刻を出さず、日付だけ★（Issue #301。lib/post-time.ts）
   const dateOnly = useDateOnly(post.authorUid);
@@ -351,32 +345,35 @@ export function MediaLightbox({
     },
   });
 
+  // ピンチしている間だけ拡大し、離すと戻す（上の★。Issue #348）。動画・閉じる途中は拡大しない
+  const pinching = useRef(false);
+  const pinchedAt = useRef(-Infinity);
+  usePinchPeek(
+    root,
+    (t) => (busy.current || t?.closest("video") || media[index]?.type === "video" ? null : (frames.current[index] ?? null)),
+    (on) => {
+      pinching.current = on;
+      if (!on) pinchedAt.current = performance.now();
+      doubleTap.cancel();
+      if (info.current) info.current.style.opacity = on ? "0" : "";
+    },
+  );
+
   function onTap(e: MouseEvent) {
-    if (wasSwiping() || busy.current) {
-      // スワイプの前後のタップを、ダブルタップとしてつなげない
+    if (wasSwiping() || busy.current || pinching.current || performance.now() - pinchedAt.current < PINCH_PEEK_TAP_GUARD_MS) {
+      // スワイプ・ピンチの前後のタップを、ダブルタップとしてつなげない
       doubleTap.cancel();
       return;
     }
     // 動画の操作ボタンや、文字情報の中のボタンのタップはそれ自身の操作
     if ((e.target as Element).closest("video, button, a")) return;
-    if (!onLike && !zoomed) {
+    if (!onLike) {
       setShowInfo((v) => !v);
       return;
     }
     doubleTap.tap(
       e,
       (point) => {
-        if (zoomed) {
-          // 等倍に戻す。★続けてのタップをいいねにつなげない★（3回目のタップでいいねにしない）
-          doubleTap.cancel();
-          resetPinchZoom({
-            isZoomed: () => (window.visualViewport?.scale ?? 1) > PINCH_ZOOMED_SCALE,
-            nudgeMs: ZOOM_RESET_NUDGE_MS,
-            maxMs: ZOOM_RESET_MAX_MS,
-          });
-          return;
-        }
-        if (!onLike) return;
         // ハートは書き込みを待たずに出し、失敗したら知らせる
         hearts.show(point);
         void onLike().then((ok) => {
@@ -406,8 +403,8 @@ export function MediaLightbox({
       aria-label="写真の拡大表示"
       onClick={onTap}
       className="allow-callout fixed inset-0 z-[60] select-none overflow-hidden"
-      // 等倍：ピンチだけ（1本指は写真送り・閉じる）。拡大中：移動もブラウザに任せる（上の★）
-      style={{ touchAction: zoomed ? "manipulation" : "pinch-zoom" }}
+      // ★ブラウザの拡大・移動は止める★ ピンチは usePinchPeek、1本指は useSwipe が受ける（上の★）
+      style={{ touchAction: "none" }}
     >
       <div ref={backdrop} className="absolute inset-0 bg-black" />
 
@@ -507,9 +504,6 @@ export function MediaLightbox({
           {note && <p className="mt-2 text-[length:calc(11px*var(--inv-scale))] text-white/60">{note}</p>}
         </div>
       </div>
-
-      {/* 初めて拡大したときだけ「ダブルタップで戻ります」（Issue #325） */}
-      <ZoomResetHint />
 
       {/* 見えない「閉じる」。画面読み上げとキーボードの操作用（見た目のボタンは置かない） */}
       <button
