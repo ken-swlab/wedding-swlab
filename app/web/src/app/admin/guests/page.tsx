@@ -49,6 +49,9 @@ export default function AdminRosterPage() {
   /** タグは即時保存する。反映が届くまでのあいだ画面が巻き戻らないよう手元の値を優先する */
   const [tagOverride, setTagOverride] = useState<Record<string, string[]>>({});
   const [tagSaving, setTagSaving] = useState<Record<string, boolean>>({});
+  /** 裏のタグも即時保存する（タグと同じ）。反映が届くまで手元の値を優先する */
+  const [backOverride, setBackOverride] = useState<Record<string, string[]>>({});
+  const [backSaving, setBackSaving] = useState<Record<string, boolean>>({});
   /** 呼び名も即時保存。打鍵ごとに投げないよう onBlur で確定させる */
   const [callOverride, setCallOverride] = useState<Record<string, string>>({});
   /** スマホのカードで詳細を開いている行 */
@@ -121,6 +124,26 @@ export default function AdminRosterPage() {
       setTagSaving((p) => ({ ...p, [row.uid]: false }));
     }
   }, [tagOverride]);
+
+  /**
+   * ★裏のタグ（config/back-tags.ts）も update-guest の backTags で保存する★ guestAdmin.backTags にだけ入り、
+   *   Claims・guests.tags は変わらない（ゲストには名前も付いていることも見えない）。
+   *   名簿の行に付けた裏のタグは、承認のときの紐付け（roster の merge）で本人へ引き継がれる。
+   *   ★承認後の写真は承認のあと1回だけなので、ログイン前の名簿の行に付けられるようここにも置く★
+   */
+  const saveBackTags = useCallback(async (row: GuestRow, next: string[]) => {
+    const before = backOverride[row.uid] ?? row.backTags;
+    setBackOverride((p) => ({ ...p, [row.uid]: next }));
+    setBackSaving((p) => ({ ...p, [row.uid]: true }));
+    try {
+      await postJson("/api/admin/update-guest", { uid: row.uid, backTags: next });
+    } catch (e) {
+      setBackOverride((p) => ({ ...p, [row.uid]: before }));
+      setToast(e instanceof Error ? e.message : "裏のタグの保存に失敗しました");
+    } finally {
+      setBackSaving((p) => ({ ...p, [row.uid]: false }));
+    }
+  }, [backOverride]);
 
   /**
    * 呼び名の保存。roster API は guestAdmin を扱わないので
@@ -227,8 +250,14 @@ export default function AdminRosterPage() {
       </select>
     );
   }
+  /** タグの下に裏のタグ（ゲスト管理の一覧と同じ並び。点線の枠で見分ける） */
   function tagPicker(row: GuestRow) {
-    return <TagPicker value={row.tags} onChange={(next) => void saveTags(row, next)} disabled={!!tagSaving[row.uid]} />;
+    return (
+      <div className="space-y-1">
+        <TagPicker value={row.tags} onChange={(next) => void saveTags(row, next)} disabled={!!tagSaving[row.uid]} />
+        <TagPicker kind="back" value={backOverride[row.uid] ?? row.backTags} onChange={(next) => void saveBackTags(row, next)} disabled={!!backSaving[row.uid]} />
+      </div>
+    );
   }
   function callNameInput(row: GuestRow, name: "callNameGroom" | "callNameBride", card: boolean) {
     const key = `${row.uid}:${name}`;
@@ -283,7 +312,7 @@ export default function AdminRosterPage() {
           <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h1 className="font-serif text-xl text-stone-900">招待予定者リスト</h1>
-              <p className="mt-1 text-xs text-stone-500 md:text-sm">本人がログインする前でも、顔やエピソードの紐付け先として使えます。タグは即時保存され、権限として効き始めるのは本登録・承認の時点です。</p>
+              <p className="mt-1 text-xs text-stone-500 md:text-sm">本人がログインする前でも、顔やエピソードの紐付け先として使えます。タグは即時保存され、権限として効き始めるのは本登録・承認の時点です。裏のタグ（点線の枠）はゲストには見えず、承認後の写真の分け方だけに使います（承認のときの紐付けで本人へ引き継ぎます）。</p>
               <p className="mt-1 text-xs text-stone-500 md:text-sm">LINE でログインした本人の行（<span className="font-medium text-sky-700">本人（LINE）</span>）もここに並びます。承認待ちの「紐付けて承認」の候補に出るのは、<span className="font-medium text-stone-700">名簿</span>の行だけです。</p>
             </div>
             <div className="flex items-center gap-4 text-sm">
