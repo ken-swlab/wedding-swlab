@@ -1,4 +1,5 @@
 import type { Timestamp } from "firebase/firestore";
+import type { FaceMetrics } from "@/lib/face-metrics";
 
 export type BoundingBox = {
   Left: number;
@@ -28,6 +29,8 @@ export type FaceDoc = {
   autoIgnored?: boolean;
   /** 自動で無視した理由（lib/face-standard.ts の FaceIssue） */
   ignoredReason?: string;
+  /** 写りの値（Issue #342）。測っていない顔は無い */
+  metrics?: FaceMetrics;
 };
 
 export type FaceDetectionStatus = "pending" | "done" | "failed" | "skipped";

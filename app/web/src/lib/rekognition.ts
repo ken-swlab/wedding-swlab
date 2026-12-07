@@ -12,7 +12,8 @@ import {
 import sharp from "sharp";
 import { MEDIA_FETCH_REFERER } from "@/config/media-access";
 import { FACE_MATCH_THRESHOLD } from "@/config/faces";
-import { faceStandardIssue } from "@/lib/face-standard";
+import { faceStandardIssue, type FaceIssue } from "@/lib/face-standard";
+import { buildMetrics, type FaceMetrics, type RawFace } from "@/lib/face-metrics";
 
 export const MAX_DETECT_BYTES = 5 * 1024 * 1024;
 export const MATCH_THRESHOLD = FACE_MATCH_THRESHOLD;
@@ -148,10 +149,12 @@ export async function normalizeImage(source: Buffer): Promise<NormalizedImage> {
   return { data, width: m2.width ?? 0, height: m2.height ?? 0 };
 }
 
-export type DetectedFace = { boundingBox: Box; confidence: number };
+/** 検出した顔1件。issue は顔の基準（config/faces.ts）に合わない理由（合えば null） */
+export type DetectedFace = { boundingBox: Box; confidence: number; metrics: FaceMetrics; issue: FaceIssue | null };
 
 /**
- * 写真の顔を検出し、顔の基準（config/faces.ts。Issue #320）に合うものだけを返す。
+ * 写真の顔をすべて検出し、顔ごとの写りの値（Issue #342）と、顔の基準（Issue #320）に合うかを返す。
+ * ★基準で絞らずに返す★ 呼び出し側が、基準に合う顔・自動で無視として残す顔（worthRecording）を決める。
  * ★向きを直した画像（normalizeImage の結果）を渡す★ 顔の幅を px で測るのに、その画像の幅を使う。
  */
 export async function detectFaces(img: NormalizedImage): Promise<DetectedFace[]> {
@@ -159,24 +162,30 @@ export async function detectFaces(img: NormalizedImage): Promise<DetectedFace[]>
     new DetectFacesCommand({ Image: { Bytes: img.data }, Attributes: ["DEFAULT"] }),
   );
 
-  const faces: DetectedFace[] = [];
+  const raw: RawFace[] = [];
   for (const f of out.FaceDetails ?? []) {
     const b = f.BoundingBox;
     if (b?.Left == null || b.Top == null || b.Width == null || b.Height == null) continue;
-    const issue = faceStandardIssue({
-      boxWidth: b.Width,
-      imageWidth: img.width,
+    raw.push({
+      box: { Left: b.Left, Top: b.Top, Width: b.Width, Height: b.Height },
       confidence: f.Confidence ?? 0,
-      yaw: f.Pose?.Yaw ?? null,
       sharpness: f.Quality?.Sharpness ?? null,
-    });
-    if (issue) continue;
-    faces.push({
-      boundingBox: { Left: b.Left, Top: b.Top, Width: b.Width, Height: b.Height },
-      confidence: f.Confidence ?? 0,
+      brightness: f.Quality?.Brightness ?? null,
+      yaw: f.Pose?.Yaw ?? null,
+      pitch: f.Pose?.Pitch ?? null,
+      roll: f.Pose?.Roll ?? null,
     });
   }
-  return faces;
+
+  const metrics = buildMetrics(raw, img.width);
+  return raw.map((f, i) => ({
+    boundingBox: f.box,
+    confidence: f.confidence,
+    metrics: metrics[i],
+    issue: faceStandardIssue({
+      boxWidth: f.box.Width, imageWidth: img.width, confidence: f.confidence, yaw: f.yaw, sharpness: f.sharpness,
+    }),
+  }));
 }
 
 export async function cropFace(img: NormalizedImage, box: Box): Promise<Buffer | null> {
