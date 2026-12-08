@@ -42,7 +42,7 @@ bash scripts/ensure-gcloud-auth.sh
 | 2 | 消すものを数える | コンソール | `posts` を `authorUid == <uid>` で絞り、投稿の ID と、各投稿の `media[].storagePath`・`media[].originalPath`（R2 のキー）を控える。`faces` を `matchedGuestId == <uid>` で絞り、`awsFaceId` が入っているものを控える（手順 7 で使う）。控えはリポジトリの外に置き、終わったら消す |
 | 3 | 投稿を消す | コンソール | 手順 2 の投稿を、1 件ずつ「ドキュメントを削除」（サブコレクションのコメント・いいねも一緒に消す）。そのあと `faces` を `postId == <投稿の ID>` で絞り、残っていれば消す |
 | 4 | ほかの人の投稿に付けたものを消す | コンソール | コレクション グループ `comments` を `authorUid == <uid>` で絞って消す（親の投稿の `commentCount` は 1 ずつ減らす。減らさないと、数だけが合わなくなる）。`episodes` を `authorUid == <uid>` で絞って消す。**いいね（`posts/*/reactions/<uid>`）は、いまの道具では横断して探せない**（下の「まだできないこと」） |
-| 5 | 本人の文書を消す | コンソール | `guests/<uid>`・`guestPrivate/<uid>`・`guestAdmin/<uid>`・`notifications/<uid>`（サブコレクション `items` ごと）・`redeemAttempts/<uid>`・`reactionTimes/<uid>`（リアクションタイム）・`lineOutbox` の `<種類>:<uid>`（公式 LINE の通知。例: `approved:<uid>`。Issue #168）。`pre_…` の文書があれば、それも |
+| 5 | 本人の文書を消す | コンソール | `guests/<uid>`・`guestPrivate/<uid>`・`guestAdmin/<uid>`・`notifications/<uid>`（サブコレクション `items` ごと）・`redeemAttempts/<uid>`・`reactionTimes/<uid>`（リアクションタイム）・`lineOutbox` の `<種類>:<uid>`（公式 LINE の通知。例: `approved:<uid>`。Issue #168）と、新郎新婦への承認待ちの通知 `pendingApproval:<管理者の uid>:<uid>`（`subject == <uid>` で絞れる。古いものは ID の末尾で探す）。`pre_…` の文書があれば、それも |
 | 6 | 写真のファイルを消す | Cloudflare の管理画面（R2） | **公開バケット `wedding-media`**: `u/<uid>/` の下すべて（軽量版 `t/`、高画質版 `o/`、アイコン画像）。**非公開バケット `wedding-originals`**: `u/<uid>/` の下すべて（原本）と、`_linked/u/<uid>/`・`_pending/u/<uid>/`・`_failed/u/<uid>/`・`_skipped/u/<uid>/` の下すべて（マーカー）。**消す前に、接頭辞が対象の uid ちょうどであることを 2 回確かめる**（R2 にはバージョニングが無く、消したら戻せない） |
 | 7 | 顔の特徴データを消す | AWS（CLI か管理画面） | 下のコマンド |
 | 8 | 参照用の顔写真を消す | Google Cloud コンソール（Cloud Storage。旧バケット） | `reference_faces/<uid>/` の下すべて。**バージョニングが有効なので、「非現行バージョンを表示」にして旧版も消す** |
@@ -77,6 +77,7 @@ aws rekognition delete-faces --collection-id wedding-faces --region <REGION> --f
 | 監査ログ（Firestore と GCS の写し） | 400 日 | uid・操作の種類・日時・項目の名前・仮名にした IP。**本名や回答の値は入っていない** | 改ざんできない記録として持つ。GCS はロック済みで、誰にも消せない |
 | 個人情報の閲覧ログ（Cloud Logging） | 400 日 | 誰がいつ読んだか。読んだ人の uid と LINE の表示名 | 不正な閲覧の調査のため。消す必要があるときは、オーナーが GCP で消す（ロックするまでは消せる） |
 | Sentry・Vercel・Cloudflare のログ | 各サービスの保持期間 | エラーとアクセスの記録。本名・回答は送っていない | 自動で消える |
+| 新郎新婦の LINE のトーク（公式 LINE からの承認待ちの通知） | 2人が消すまで（LINE のサーバーでの保持は LINE の定め） | 登録したときの本名（姓・名）と、その時点の承認待ちの人数 | こちら（サーバー）からは消せない。2人が自分の LINE で、該当の通知（またはトーク）を消す。LINE のバックアップに残っていれば、それも |
 
 **まだできないこと（別 Issue の候補）**
 
