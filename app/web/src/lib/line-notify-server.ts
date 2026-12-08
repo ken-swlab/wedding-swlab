@@ -5,7 +5,7 @@ import { admin } from "@/lib/firebase-admin";
 import { usingEmulator } from "@/lib/emulator";
 import { auditBegin, auditEnd } from "@/lib/audit";
 import { runtimeConfig, type LineNotifyMode } from "@/lib/runtime-config";
-import { approvedFlexMessage, pendingApprovalFlexMessage, testFlexMessage, type LineNotifyKind } from "@/config/line-messages";
+import { approvedFlexMessage, notifyGuestName, pendingApprovalFlexMessage, testFlexMessage, type LineNotifyKind } from "@/config/line-messages";
 import type { ActorRole } from "@/lib/audit";
 import { LINE_ADMIN_QUOTA_MIN_REMAINING, LINE_API_BASE, LINE_API_TIMEOUT_MS, LINE_OUTBOX_RETENTION_DAYS, LINE_QUOTA_MIN_REMAINING } from "@/config/line-notify";
 
@@ -21,7 +21,10 @@ import { LINE_ADMIN_QUOTA_MIN_REMAINING, LINE_API_BASE, LINE_API_TIMEOUT_MS, LIN
  * ★lineOutbox はクライアントから読み書きできない★ Rules に書かない（既定の拒否。Rules テストに DENY がある）。
  *   書くのはサーバーだけ。ゲストの画面から通知を送らせる API は作らない（送るのはサーバー側の出来事か、管理者の操作だけ）。
  * ★Firestore に LINE の応答本文・userId・トークンを書かない★ 残すのはエラーの種類（lastErrorCode）だけ。
- * ★文面に個人情報を入れない★ 文面は src/config/line-messages.ts（差し込みなし。ボタンも無い）。
+ * ★文面に個人情報を入れない★ 文面は src/config/line-messages.ts（ボタンは無い）。
+ *   例外は管理者あての承認待ち（pendingApproval）のカードの本文だけ：登録したゲストの本名を入れる（altText には入れない）。
+ *   ★本名は Firestore（アウトボックス）に書かない★ 送ると決まってから guestPrivate を読んで差し込む（guestRealName）。
+ *   ★dryRun のログでは本名を伏せる★（NAME_MASK。ログに本名を出さない。CLAUDE.md ルール 3）
  * ★送るかどうかは config/runtime の lineNotify で決める★（既定 off）。トークン（LINE_CHANNEL_ACCESS_TOKEN）が
  *   無い環境（Preview・開発）は、自動的に off として扱う（エラーにしない）。
  */
@@ -42,6 +45,11 @@ export type OutboxDoc = {
   kind: LineNotifyKind;
   /** 差し込みの値。★個人情報を入れない★（pendingApproval の count＝承認待ちの人数だけ） */
   params: Record<string, string>;
+  /**
+   * 何についての通知か（pendingApproval は登録したゲストの uid）。重複防止のキーの末尾と同じ値。
+   * ★本名は入れない★ 本名は送る直前に、この uid の guestPrivate から読む。
+   */
+  subject?: string;
   status: OutboxStatus;
   attempts: number;
   /** エラーの種類だけ（例: http_400・timeout）。本文や userId は入れない */
@@ -90,6 +98,7 @@ export async function enqueueNotification(
     createdAt: FieldValue.serverTimestamp(),
     sentAt: null,
     expiresAt: Timestamp.fromMillis(Date.now() + LINE_OUTBOX_RETENTION_DAYS * 86_400_000),
+    ...(subject ? { subject } : {}),
   };
   try {
     await admin().db.collection(COLLECTION).doc(key).create(doc);
@@ -112,17 +121,48 @@ async function effectiveMode(): Promise<{ mode: LineNotifyMode; token: string | 
   return { mode: (await runtimeConfig()).lineNotify, token };
 }
 
-function messagesFor(kind: LineNotifyKind, params: Record<string, string>): unknown[] | null {
+/**
+ * dryRun のログに出す、本名の代わりの文字。★ログに本名を出さない★（CLAUDE.md ルール 3）
+ * ★本物の送信には使わない★（送るときは guestRealName で読んだ名前か null で作り直す）
+ */
+const NAME_MASK = "〈本名〉";
+
+/**
+ * 文面を作る。name … 登録したゲストの本名（pendingApproval のカードの本文だけに使う）か、伏せ字か、null（名前なしの文）。
+ */
+function messagesFor(kind: LineNotifyKind, params: Record<string, string>, name: string | null): unknown[] | null {
   switch (kind) {
     case "approved":
       return [approvedFlexMessage()];
     case "test":
       return [testFlexMessage()];
     case "pendingApproval": {
-      // ★差し込むのは数字だけ★（形が違えば送らない）
+      // ★人数は数字だけ★（形が違えば送らない）
       const count = params.count ?? "";
-      return /^\d{1,4}$/.test(count) ? [pendingApprovalFlexMessage(count)] : null;
+      return /^\d{1,4}$/.test(count) ? [pendingApprovalFlexMessage(count, name)] : null;
     }
+  }
+}
+
+/**
+ * 通知に入れる、ゲストの本名（guestPrivate.realName。無ければ姓・名をつなぐ）。読めない・空なら null（名前なしの文で送る）。
+ * ★読むのは名前の項目だけ★（fieldMask。アレルギーなどはメモリにも載せない）
+ * ★ログ・Firestore・Sentry に名前を出さない★ 失敗したときのログにも名前は入らない。
+ */
+async function guestRealName(uid: string): Promise<string | null> {
+  try {
+    const { db } = admin();
+    const [snap] = await db.getAll(db.collection("guestPrivate").doc(uid), { fieldMask: ["realName", "lastName", "firstName"] });
+    if (!snap?.exists) return null;
+    const last = snap.get("lastName");
+    const first = snap.get("firstName");
+    return (
+      notifyGuestName(snap.get("realName")) ??
+      notifyGuestName(`${typeof last === "string" ? last : ""} ${typeof first === "string" ? first : ""}`)
+    );
+  } catch (e) {
+    console.error("[line-notify] 登録したゲストの名前を読めませんでした（名前なしで送ります）", e);
+    return null;
   }
 }
 
@@ -197,15 +237,20 @@ export async function deliverOutbox(key: string, actorUid: string | null, actorR
   if (!token) return skip("noToken");
   if (mode === "off") return skip("off");
 
-  const messages = messagesFor(doc.kind, doc.params ?? {});
-  if (!messages) {
+  const params = doc.params ?? {};
+  // 本名を差し込む通知か（承認待ちで、登録したゲストの uid があるもの。この変更より前に作った記録には無い＝名前なしの文）
+  const subjectUid = doc.kind === "pendingApproval" && typeof doc.subject === "string" && doc.subject ? doc.subject : null;
+  const badParams = async () => {
     console.error(`[line-notify] 差し込みの値の形が違うため、文面を作れません（kind=${doc.kind}）`);
     await ref.update({ status: "failed", attempts: FieldValue.increment(1), lastErrorCode: "badParams" });
-    return "failed";
-  }
+    return "failed" as const;
+  };
+  // ★ここでは本名を読まない★ 形の確認と dryRun のログは伏せ字（NAME_MASK）で作る
+  const preview = messagesFor(doc.kind, params, subjectUid ? NAME_MASK : null);
+  if (!preview) return badParams();
   if (mode === "dryRun") {
-    // ★送る内容だけをログに出す★ userId・uid は出さない（種類と文面のテンプレートだけ）
-    console.log(`[line-notify] dryRun: kind=${doc.kind} messages=${JSON.stringify(messages)}`);
+    // ★送る内容だけをログに出す★ userId・uid・本名は出さない（種類と文面のテンプレートだけ。本名は〈本名〉）
+    console.log(`[line-notify] dryRun: kind=${doc.kind} messages=${JSON.stringify(preview)}`);
     return skip("dryRun");
   }
   if (mode === "adminsOnly" && !(await isAdminUid(doc.uid))) return skip("notAdmin");
@@ -223,7 +268,11 @@ export async function deliverOutbox(key: string, actorUid: string | null, actorR
     return skip("quota");
   }
 
-  // ★送信の操作を監査ログに残す★ 残すのは種類のキー名だけ（値・userId は残さない）
+  // ★本名は、送ると決まってから読む★（伏せ字の preview を送らない。読めなければ名前なしの文）
+  const messages = subjectUid ? messagesFor(doc.kind, params, await guestRealName(subjectUid)) : preview;
+  if (!messages) return badParams();
+
+  // ★送信の操作を監査ログに残す★ 残すのは種類のキー名だけ（値・userId・本名は残さない）
   const requestId = `notify-${randomUUID()}`;
   const route = "line.notify.push";
   const started = Date.now();
@@ -318,7 +367,8 @@ async function pendingCount(): Promise<number> {
 /**
  * ゲストが初めて登録したとき、管理者（新郎新婦）全員に「承認待ちのゲストがいます（◯ 人）」を送る。
  * ★登録したゲストごと・管理者ごとに1回だけ★（キーは pendingApproval:<管理者の uid>:<ゲストの uid>）。
- * ★差し込むのは承認待ちの人数だけ★ 名前は入れない。
+ * ★アウトボックスに残すのは承認待ちの人数と、登録したゲストの uid（subject）だけ★ 本名は書かない。
+ *   カードの本文に入れる本名は、送る直前に deliverOutbox が読む（altText には入れない）。
  * 呼び出し側は after() で呼ぶ（ゲストの登録の応答を待たせない）。失敗しても登録は成功のまま。
  */
 export async function notifyPendingApproval(guestUid: string): Promise<void> {

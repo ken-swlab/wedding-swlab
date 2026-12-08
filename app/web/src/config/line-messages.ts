@@ -2,9 +2,11 @@
  * 公式 LINE（Messaging API）から送る通知の文面（Issue #168）。
  *
  * ★文面（テンプレート）と差し込みの値を分ける★ ここは文面だけ。差し込みの値が要るときは送信係
- *   （src/lib/line-notify-server.ts）が組み立てて渡す（いまの通知に差し込みは無い）。
+ *   （src/lib/line-notify-server.ts）が組み立てて渡す（承認待ちの人数と、登録したゲストの本名）。
  * ★本名・アレルギー・出欠などの個人情報を文面に入れない★ 通知は LINE のトーク一覧や
  *   ロック画面にも出る。差し込みに使ってよいのは、誰に見えても困らない値（URL など）だけ。
+ *   例外は、管理者（新郎新婦）あての「承認待ちのゲストがいます」のカードの本文だけ：登録したゲストの本名を入れる
+ *   （docs/product-decisions.md。2人は管理画面で本名を見られる）。★ロック画面・トーク一覧に出る altText には入れない★
  * ★新郎新婦の名前・日付・会場を書かない★（公開リポジトリ。CLAUDE.md ルール 4a）
  */
 
@@ -62,15 +64,47 @@ export function testFlexMessage() {
 
 /**
  * 「承認待ちのゲストがいます」（ゲストが初めて登録したとき、管理者＝新郎新婦へ。app/api/guest/register）。
- * ★名前を入れない★ 通知はロック画面にも出る。差し込むのは承認待ちの人数だけ。
+ * ★altText（ロック画面・トーク一覧に出る文）には名前を入れない★ 人数だけ。横から見られても本名が出ないように。
+ * ★カードの本文（トークを開いたときだけ見える）には、今回登録したゲストの本名だけを入れる★
+ *   承認待ちの全員は並べない（過去の通知を開けば、誰が待っていたか分かるため）。
+ *   名前が読めないとき（null）は、名前なしの文にする。
  */
 export const PENDING_APPROVAL_MESSAGE = {
   title: "承認待ちのゲストがいます",
   altText: (count: string) => `承認待ちのゲストがいます（${count} 人）`,
-  body: (count: string) => `承認待ちが ${count} 人います。管理画面から承認できます。`,
+  body: (count: string, name: string | null) =>
+    name
+      ? `${name} さんが登録しました。承認待ちは全部で ${count} 人です。管理画面から承認できます。`
+      : `承認待ちが ${count} 人います。管理画面から承認できます。`,
 } as const;
 
-/** 「承認待ちのゲストがいます」の Flex Message。count … 承認待ちの人数（数字だけ） */
-export function pendingApprovalFlexMessage(count: string) {
-  return textCard(PENDING_APPROVAL_MESSAGE.altText(count), PENDING_APPROVAL_MESSAGE.title, PENDING_APPROVAL_MESSAGE.body(count));
+/**
+ * 「承認待ちのゲストがいます」の Flex Message。
+ * count … 承認待ちの人数（数字だけ）。name … 登録したゲストの本名（notifyGuestName を通したもの）か null。
+ */
+export function pendingApprovalFlexMessage(count: string, name: string | null) {
+  return textCard(PENDING_APPROVAL_MESSAGE.altText(count), PENDING_APPROVAL_MESSAGE.title, PENDING_APPROVAL_MESSAGE.body(count, name));
+}
+
+/**
+ * 通知に入れる名前の長さの上限（文字）。回答の姓・名はそれぞれ ANSWER_NAME_PART_MAX（20）文字までなので、
+ * ふつうは届かない。★おかしなデータが入っていても、カードを長くしすぎないための安全弁★
+ */
+export const NOTIFY_NAME_MAX = 50;
+
+/**
+ * 通知に入れる名前を整える。文字列でない・空なら null（名前なしの文にする）。
+ * ★制御文字（改行・タブなど）は空白に、書式文字（ゼロ幅・文字の向きを変える記号など）は取り除く★ 文面の見た目を崩させない。
+ * 空白は1つにまとめ、NOTIFY_NAME_MAX を超えたら切って「…」を付ける。
+ */
+export function notifyGuestName(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const cleaned = raw
+    .replace(/\p{Cc}/gu, " ")
+    .replace(/\p{Cf}/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return null;
+  const chars = Array.from(cleaned);
+  return chars.length > NOTIFY_NAME_MAX ? `${chars.slice(0, NOTIFY_NAME_MAX).join("").trimEnd()}…` : cleaned;
 }
