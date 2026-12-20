@@ -30,6 +30,7 @@ paths:
 - `sendDefaultPii: false`、`Sentry.setUser` を呼ばない、Session Replay を入れない。
 - ページの読み込みの速さ（Web Vitals）はブラウザの `tracesSampleRate: 0.1` で集める（Issue #250）。`scrubEvent` がスパンの URL のクエリも落とす。`next.config.ts` の `bundleSizeOptimizations` で Replay とデバッグ用のコードを最初の JS から外している。
 - `@sentry/nextjs` の major を上げるときは、`sentryMajorIsSafe()` の判定と v11 以降の既定値の変化（何でも収集する）を確かめてから。
+- 10 系の間は、`package.json` の `overrides` で Sentry の部品の下の `glob`（14 系）と `terser` を上げている（Issue #339。理由は `.github/dependabot.yml` の★）。11 系に上げるときは、この 2 つを外す。
 
 ## next.config.ts
 - セキュリティヘッダ: `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy`（camera / microphone / geolocation / payment / usb を無効）、`X-Robots-Tag: noindex, nofollow, noarchive`。
