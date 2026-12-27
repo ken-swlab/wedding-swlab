@@ -81,7 +81,7 @@ export const OPENING_TIMING = {
    * 「長押しで構える」を出してから、一度も指を置かないまま待つ時間（Issue #157 A-2）。
    * idleEmphasis を過ぎたら丸を大きく脈打たせて案内の文字を大きくし、idleSkip を過ぎたら
    * 「スキップして招待状へ」を下に大きめに出す。一度でも指を置いたら、どちらも出さない。
-   * ★スキップの無いオープニング（友人用の招待状）は idleEscape まで待つ★
+   * ★スキップの無いオープニング（招待状。友人用も親族用も）は idleEscape まで待つ★
    *   スキップは消した（全員がランキングに載るよう）。ただ、タッチが効かない端末で招待状（出欠の回答）へ
    *   進めなくならないよう、一度も指を置かないまま idleEscape たったら「うまく反応しないときはこちら」を小さく出す。
    *   遊べば約 15 秒で終わるので、待って抜けるより遊ぶほうが早い長さにしてある。
@@ -119,6 +119,15 @@ export const OPENING_TIMING = {
   /** 水が引ききってから、画面下の「エントリーする」を出すまで */
   entryBarAfterReveal: 400,
 
+  // ---- 親族用のルール説明・練習（Issue #357） ----
+  /** パスコードから運ばれてきた線を消し、ルール説明を出す */
+  rulesFade: 400,
+  /**
+   * 練習で指を離してから、結果とボタンを出すまで。
+   * ★0 にしない★ 離した直後に出すと、同じタップの click が、指の下に現れたボタンに当たる
+   */
+  rehearsalResultDelay: 500,
+
   // ---- 承認待ち → タイムライン（Issue #165 の 3。幕が開く） ----
   /** 承認待ちの文字を消す */
   approvedBodyFade: 400,
@@ -150,6 +159,27 @@ export const APPROVED_REVEAL_MS = OPENING_TIMING.approvedBodyFade + OPENING_TIMI
  */
 export const REACTION_MIN_MS = 100;
 export const REACTION_MAX_MS = OPENING_TIMING.noReaction;
+
+/**
+ * 親族用の練習（Issue #357）。振り分けは lib/opening-rehearsal.ts。
+ * タイムがこれ未満なら「いい反応です！」、以上なら「もっと速くいけます！」（ms）
+ */
+export const REHEARSAL_GOOD_UNDER_MS = 1000;
+/** 「本番へ」と「もう一度練習」の間 (px)。押し間違いを防ぐため、広く空ける */
+export const REHEARSAL_BUTTON_GAP_PX = 36;
+/** 練習の丸の直径 (px)。本番の丸（64px）より大きくして、押す場所を分かりやすくする */
+export const REHEARSAL_MARK_PX = 92;
+/**
+ * 練習の結果ごとの見出しと文（1要素 = 1文。改行して出す）。
+ * next … 上に置いて目立たせるボタン（race = 本番へ ／ again = もう一度練習）。★どの結果でも両方のボタンを出す★
+ */
+export const REHEARSAL_RESULTS = {
+  early: { title: "まだ離さないで！", lines: ["STARTが出るまで、丸を押したまま待ってください。"], next: "again" },
+  foul: { title: "フライング！", lines: ["画面にSTARTが出る前に、指を離しています。", "STARTが出たら離してください。"], next: "again" },
+  good: { title: "いい反応です！", lines: ["本番もこの調子でいきましょう。"], next: "race" },
+  slow: { title: "もっと速くいけます！", lines: ["画面が光った瞬間に、指を離してください。", "集中して、もう一度！"], next: "again" },
+  held: { title: "指を離してみましょう", lines: ["STARTが出たら、すぐに指を離してください。"], next: "again" },
+} as const satisfies Record<string, { title: string; lines: readonly string[]; next: "race" | "again" }>;
 
 /** レーンの数と、新郎・ゲスト・新婦のレーン */
 export const LANE_COUNT = 8;

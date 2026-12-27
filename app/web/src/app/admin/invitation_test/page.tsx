@@ -172,8 +172,8 @@ export default function InvitationTestPage() {
 
   // 枠が線になる演出のあと、オープニングへ（Issue #165。本番の /invitation と同じ順番）
   const onPasscodeCleared = useCallback(() => {
-    setStep({ kind: "opening", opening: currentOpening, invitation: currentInvitation, displayName, note: OPENING_NOTE.test });
-  }, [currentOpening, currentInvitation, displayName]);
+    setStep({ kind: "opening", opening: currentOpening, invitation: currentInvitation, displayName, note: OPENING_NOTE.test, rehearsal: kind === "family" });
+  }, [currentOpening, currentInvitation, displayName, kind]);
 
   // ★記録しない★ /api/guest/reaction を呼ばない。タイムは画面と console に出すだけ
   const onOpeningEnd = useCallback((result: { reactionMs: number | null; skipped: boolean }) => {
@@ -264,7 +264,7 @@ export default function InvitationTestPage() {
         テスト用の操作パネル。★画面の右端の小さな「テスト」にたたみ、初期状態はたたむ★（Issue #167）
         たたんでいる間は、画面録画してもゲストと同じ見た目になる（ボタンだけ残る）。
         ★右端の下寄り、エントリーのボタンの帯（高さ約 5rem）のすぐ上に置く★（Issue #181）
-          中ほど（Issue #178）はパスコードの4つの枠に重なった。左上はエントリー画面の「PROGRAM 日付」、右上は「スキップ」・
+          中ほど（Issue #178）はパスコードの4つの枠に重なった。左上はエントリー画面の「PROGRAM 日付」、右上は
           「招待状を見る」、一番下はエントリーのボタンとタブがある。パネルは右端を空けて開き、ボタンでたためるようにする。
         オープニング（z-[100]）・承認後の演出（z-[90]）より上に出し、演出の途中でも開けるようにする。
       */}

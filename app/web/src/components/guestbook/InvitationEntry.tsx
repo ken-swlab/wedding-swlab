@@ -42,6 +42,8 @@ type View =
  * ★リアクションタイムの記録は最初の有効な1回だけ★ サーバー（/api/guest/reaction）が上書きを断る。
  *   すでに記録がある人には、今回は記録しないことを画面に出す。
  *
+ * ★親族用で、まだ記録が無い人には、オープニングの前にルール説明と練習を足す★（Issue #357）練習は記録しない。
+ *
  * 見た目は InvitationFlow（/admin/invitation_test と共通）。ここはログインと API だけを持つ。
  *
  * ★/invitation（友人用）と /invitation/family（親族用。Issue #240）で共通★ 違いは kind だけ。
@@ -126,6 +128,8 @@ export function InvitationEntry({ kind }: { kind: InvitationKind }) {
       invitation: view.invitation,
       displayName: user.displayName,
       note: view.recordedMs !== null ? OPENING_NOTE.replay(formatReaction(view.recordedMs)) : OPENING_NOTE.recordPending,
+      // ★すでに記録がある人には、説明と練習を出さない★ 「記録は1回だけ」が事実と違ってしまう（Issue #357）
+      rehearsal: kind === "family" && view.recordedMs === null,
     };
   } else step = view;
 

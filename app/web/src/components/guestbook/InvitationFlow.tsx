@@ -43,6 +43,8 @@ export type InvitationStep =
       invitation?: InvitationContent;
       /** テスト画面だけ: 飛び込みの場面から始める（そのときのタイム） */
       testDive?: { reactionMs: number };
+      /** 招集の前に、ルール説明と練習を足す（親族用で、まだ記録が無い人。Issue #357） */
+      rehearsal?: boolean;
     }
   | { kind: "preparing" }
   | { kind: "open"; invitation: InvitationContent; opening: OpeningContent }
@@ -100,7 +102,7 @@ export function InvitationFlow({ kind = "friend", ...props }: InvitationFlowProp
 function FlowSteps({ step, onLogin, onPasscodeSubmit, onPasscodeCleared, onOpeningReaction, onOpeningEnd, rsvp, onRetry, onEntryNext, family }: Omit<InvitationFlowProps, "kind"> & { family: boolean }) {
   // ひとつ前の段階を覚えておき、切り替わりの演出を選ぶ（Issue #157 B-5・#165）
   //   passcode → opening … 枠が縮んだ線から「招集」を始める（CallScene の intro）
-  //   opening → open    … 水が引いて現れた招待状をそのまま出す。スキップ（友人用は逃げ道）で抜けたときだけ暗転から浮かび上がらせる
+  //   opening → open    … 水が引いて現れた招待状をそのまま出す。逃げ道（うまく反応しないときはこちら）で抜けたときだけ暗転から浮かび上がらせる
   const [prev, setPrev] = useState({ kind: step.kind, from: step.kind });
   if (prev.kind !== step.kind) setPrev({ kind: step.kind, from: prev.kind });
   const [openingSkipped, setOpeningSkipped] = useState(false);
@@ -144,8 +146,9 @@ function FlowSteps({ step, onLogin, onPasscodeSubmit, onPasscodeCleared, onOpeni
           under={step.invitation && <InvitationUnderWater invitation={step.invitation} opening={step.opening} />}
           testDive={step.testDive}
           family={family}
-          // ★友人用はスキップなし★ 全員がランキングに載るよう。親族用は別の Issue で決めるまで残す
-          skippable={family}
+          rehearsal={step.rehearsal}
+          // ★招待状はスキップなし★ 全員がランキングに載るよう。親族用も同じ（Issue #357）
+          skippable={false}
           onReaction={onOpeningReaction}
           onFinish={(result) => {
             setOpeningSkipped(result.skipped);
