@@ -33,7 +33,10 @@ function Page({ dark = false, children }: { dark?: boolean; children: ReactNode 
 }
 
 const TITLE = "font-serif font-semibold leading-snug text-[length:calc(22px*var(--inv-scale))]";
-const BODY = "leading-[1.8] text-[length:calc(13.5px*var(--inv-scale))]";
+/** 添える文（ルール説明の補足） */
+const BODY = "leading-[1.8] text-[length:calc(14.5px*var(--inv-scale))]";
+/** ★一番読んでほしい文は大きく★ 練習の一言・いよいよ本番の説明（親族用の倍率で約 20px） */
+const LEAD = "leading-[1.7] text-[length:calc(18px*var(--inv-scale))]";
 
 function SceneButton({ primary, dark = false, onClick, children }: { primary: boolean; dark?: boolean; onClick: () => void; children: ReactNode }) {
   const ink = dark ? OPENING_COLORS.ink : OPENING_COLORS.calmInk;
@@ -41,7 +44,7 @@ function SceneButton({ primary, dark = false, onClick, children }: { primary: bo
     <button
       type="button"
       onClick={onClick}
-      className="min-h-[max(3rem,var(--inv-tap))] w-full touch-manipulation rounded-full border px-6 py-2 text-[length:calc(15px*var(--inv-scale))] font-semibold tracking-[0.08em]"
+      className="min-h-[max(3rem,var(--inv-tap))] w-full touch-manipulation rounded-full border px-6 py-2 text-[length:calc(16px*var(--inv-scale))] font-semibold tracking-[0.08em]"
       style={
         primary
           ? dark
@@ -67,6 +70,19 @@ function TwoButtons({ dark, first, second }: { dark?: boolean; first: { label: s
       </SceneButton>
     </div>
   );
+}
+
+/** 1要素 = 1行。★折り返すなら「、」のあとで★ 幅の狭い画面で「さい。」だけが次の行に残らないように（1区切りが幅を超えたら、均等に折る） */
+function Lines({ lines }: { lines: readonly string[] }) {
+  return lines.map((l) => (
+    <span key={l} className="block">
+      {(l.match(/[^、]+、?/g) ?? [l]).map((part) => (
+        <span key={part} className="inline-block text-balance">
+          {part}
+        </span>
+      ))}
+    </span>
+  ));
 }
 
 /**
@@ -133,7 +149,7 @@ function Step({ n, art, children }: { n: number; art: ReactNode; children: React
       <svg aria-hidden viewBox="0 0 64 64" className="h-16 w-16 shrink-0">
         {art}
       </svg>
-      <span className="flex gap-2 text-[length:calc(15px*var(--inv-scale))] font-semibold leading-relaxed">
+      <span className="flex gap-2 text-[length:calc(16px*var(--inv-scale))] font-semibold leading-relaxed">
         <span className="tabular-nums">{n}.</span>
         <span>{children}</span>
       </span>
@@ -228,17 +244,8 @@ export function RehearsalScene({ onRace, onEscape }: { onRace: () => void; onEsc
               <span className="ml-1 text-[length:calc(16px*var(--inv-scale))] font-semibold">秒</span>
             </p>
           )}
-          <p className={`mt-4 ${BODY}`}>
-            {lines.map((l) => (
-              <span key={l} className="block">
-                {/* ★折り返すなら「、」のあとで★ 幅の狭い画面で「さい。」だけが次の行に残らないように */}
-                {(l.match(/[^、]+、?/g) ?? [l]).map((part) => (
-                  <span key={part} className="inline-block">
-                    {part}
-                  </span>
-                ))}
-              </span>
-            ))}
+          <p className={`mt-4 ${LEAD}`}>
+            <Lines lines={lines} />
           </p>
         </div>
         <div className="mt-10">{next === "race" ? <TwoButtons dark first={race} second={again} /> : <TwoButtons dark first={again} second={race} />}</div>
@@ -253,10 +260,8 @@ export function ReadyScene({ onRace, onAgain }: { onRace: () => void; onAgain: (
     <Page>
       <div className="welcome-fade-in">
         <h2 className={TITLE}>いよいよ本番</h2>
-        <p className={`mt-4 ${BODY}`}>
-          本番に進むと、もう練習はできません。
-          <br />
-          記録は1回だけです。
+        <p className={`mt-4 ${LEAD}`}>
+          <Lines lines={["本番に進むと、もう練習はできません。", "記録は1回だけです。"]} />
         </p>
         <div className="mt-10">
           <TwoButtons first={{ label: "本番に進む", onClick: onRace }} second={{ label: "もう一度練習", onClick: onAgain }} />

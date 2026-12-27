@@ -323,8 +323,8 @@ export function StartScene({
             <span className="start-hand-ripple" />
             <PressHand scale={rehearsal ? REHEARSAL_MARK_PX / 64 : 1} />
           </span>
-          {/* 練習は丸が大きい分、波紋も広がる。文字にかからないよう少し離す */}
-          <p className={`tracking-[0.1em] text-white/90 transition-[font-size] ${rehearsal ? "translate-y-3" : ""} ${idle >= 1 ? "mt-2 text-[length:calc(1.125rem*var(--inv-scale))] font-bold" : "text-[length:calc(0.875rem*var(--inv-scale))]"}`}>
+          {/* 練習は丸が大きい分、波紋も広がる。文字にかからないよう少し離す。文字は、はじめから大きく出す */}
+          <p className={`tracking-[0.1em] text-white/90 transition-[font-size] ${rehearsal ? "translate-y-3" : ""} ${idle >= 1 ? "mt-2 font-bold" : ""} ${rehearsal || idle >= 1 ? "text-[length:calc(1.125rem*var(--inv-scale))]" : "text-[length:calc(0.875rem*var(--inv-scale))]"}`}>
             {rehearsal ? "丸を押したまま待つ" : "長押しで構える"}
           </p>
         </div>
