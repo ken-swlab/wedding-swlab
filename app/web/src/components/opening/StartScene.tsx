@@ -1,7 +1,8 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState } from "react";
-import { OPENING_COLORS, OPENING_TIMING, REACTION_MAX_MS, REACTION_MIN_MS } from "@/config/opening";
+import { OPENING_COLORS, OPENING_TIMING, REACTION_MAX_MS, REACTION_MIN_MS, REHEARSAL_MARK_PX } from "@/config/opening";
+import type { RehearsalRelease } from "@/lib/opening-rehearsal";
 import { createTimeline, prefersReducedMotion } from "./timeline";
 
 /**
@@ -49,9 +50,13 @@ const WORDS = ["Take", "your", "marks"] as const;
  *
  * ★止まったままにしない★（Issue #157 A-2）「長押しで構える」を出してから一度も指を置かないまま idleEmphasis（5 秒）で
  *   丸と案内を大きくし、idleSkip（10 秒）で「スキップして招待状へ」を下に大きめに出す（右上のスキップと同じ）。
- *   skippable が false（友人用の招待状。スキップなし）のときは、idleEscape（45 秒）まで待ってから
+ *   skippable が false（招待状。スキップなし）のときは、idleEscape（45 秒）まで待ってから
  *   「うまく反応しないときはこちら」を小さく出す。タッチが効かない端末で招待状へ進めなくならないための逃げ道で、
  *   スキップに見えないよう、ボタンの形にせず目立たせない（config/opening.ts の idleEscape）。
+ *
+ * ★練習（onRehearsal。親族用。Issue #357）でも、動き・間・判定は本番と同じものを使う★ 違いは、
+ *   「練習」の見出し・大きめの丸・押す前の文・指を離したら（または離さないまま noReaction たったら）必ずそこで終わり、
+ *   やり直さずに離した時点を onRehearsal に渡すこと。onResult は呼ばない（練習のタイムを記録に混ぜない）。
  *
  * onResult: 有効なタイム（ms の整数）か、反応なしの null。1回だけ呼ぶ。
  * onSkip: 「スキップして招待状へ」／「うまく反応しないときはこちら」。
@@ -60,12 +65,16 @@ export function StartScene({
   onResult,
   onSkip,
   skippable,
+  onRehearsal,
 }: {
-  onResult: (reactionMs: number | null) => void;
+  onResult?: (reactionMs: number | null) => void;
   onSkip: () => void;
   /** false … スキップなし（逃げ道だけを idleEscape で出す） */
   skippable: boolean;
+  /** 渡すと練習になる。1回だけ呼ぶ */
+  onRehearsal?: (release: RehearsalRelease) => void;
 }) {
+  const rehearsal = onRehearsal !== undefined;
   // 白くなった語の数（0〜3）。白くなっていない語は薄いグレー
   const [words, setWords] = useState(0);
   // Take your marks を出したか（最初の ready でフェードインする）
@@ -81,10 +90,10 @@ export function StartScene({
   const root = useRef<HTMLElement>(null);
   const flash = useRef<HTMLDivElement>(null);
   const startText = useRef<HTMLDivElement>(null);
-  const result = useRef(onResult);
+  const handlers = useRef({ onResult, onRehearsal });
   useEffect(() => {
-    result.current = onResult;
-  }, [onResult]);
+    handlers.current = { onResult, onRehearsal };
+  }, [onResult, onRehearsal]);
 
   useEffect(() => {
     const el = root.current;
@@ -129,7 +138,16 @@ export function StartScene({
       clearTimers();
       hold = "done";
       setTense(false);
-      result.current(reactionMs);
+      handlers.current.onResult?.(reactionMs);
+    }
+
+    // 練習: 離した時点を渡して終わる（結果の画面は親が出す）
+    function endRehearsal(release: RehearsalRelease) {
+      clearTimers();
+      hold = "done";
+      setGuide(false);
+      setTense(false);
+      handlers.current.onRehearsal?.(release);
     }
 
     function flying(message: string) {
@@ -177,7 +195,9 @@ export function StartScene({
         if (hold === "starting") hold = "started";
       });
       noReactionTimer = t.after(OPENING_TIMING.noReaction, () => {
-        if (hold === "started") finish(null);
+        if (hold !== "started") return;
+        if (rehearsal) endRehearsal({ at: "held" });
+        else finish(null);
       });
     }
 
@@ -207,17 +227,29 @@ export function StartScene({
       // 構えた指だけを見る（2本目の指の上げ下げは無視する）
       if (pointer !== null && e.pointerId !== pointer) return;
       if (hold === "stance") {
+        if (rehearsal) {
+          endRehearsal({ at: "stance" });
+          return;
+        }
         clearTimers();
         ready();
         return;
       }
       if (hold === "holding" || hold === "starting") {
+        if (rehearsal) {
+          endRehearsal({ at: "marks" });
+          return;
+        }
         flying("もう一度、長押しで構える");
         return;
       }
       if (hold !== "started") return;
       const at = e.timeStamp > 0 ? e.timeStamp : performance.now();
       const elapsed = at - startAt;
+      if (rehearsal) {
+        endRehearsal({ at: "start", elapsedMs: elapsed });
+        return;
+      }
       if (elapsed < REACTION_MIN_MS) {
         flying("合図を予測した反応（0.10秒未満）はフライングです");
         return;
@@ -239,12 +271,20 @@ export function StartScene({
       el.removeEventListener("pointerup", onUp);
       el.removeEventListener("pointercancel", onUp);
     };
-    // skippable はマウントの間は変わらない（招待状の種類で決まる）。変わっても仕込み直さない
+    // skippable・練習かどうかは、マウントの間は変わらない。変わっても仕込み直さない
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
     <section ref={root} className="absolute inset-0" style={{ background: "#000", color: OPENING_COLORS.ink }}>
+      {rehearsal && (
+        <p
+          className="absolute inset-x-0 z-10 text-center text-[length:calc(1rem*var(--inv-scale))] font-semibold tracking-[0.3em] text-white/80"
+          style={{ top: "calc(1.25rem + env(safe-area-inset-top))", paddingLeft: "0.3em" }}
+        >
+          練習
+        </p>
+      )}
       {/* 構えると画面が少し寄る */}
       <div className="absolute inset-0 transition-transform duration-[1200ms] ease-out motion-reduce:transition-none" style={{ transform: tense ? "scale(1.04)" : "scale(1)" }}>
         {/* 押す前から薄いグレーで置き、構えたら1語ずつ白くする（Issue #211）。案内の間はさらに薄く */}
@@ -277,12 +317,16 @@ export function StartScene({
           <span
             aria-hidden
             className={`relative block h-16 w-16 overflow-visible rounded-full border-2 border-white/70 transition-transform duration-500 motion-reduce:transition-none ${idle >= 1 ? "start-idle-pulse scale-125" : ""}`}
+            style={rehearsal ? { width: REHEARSAL_MARK_PX, height: REHEARSAL_MARK_PX } : undefined}
           >
-            <span className="start-hand-press absolute inset-[14px] rounded-full bg-white/85" />
+            <span className="start-hand-press absolute inset-[calc(100%*14/60)] rounded-full bg-white/85" />
             <span className="start-hand-ripple" />
-            <PressHand />
+            <PressHand scale={rehearsal ? REHEARSAL_MARK_PX / 64 : 1} />
           </span>
-          <p className={`tracking-[0.1em] text-white/90 transition-[font-size] ${idle >= 1 ? "mt-2 text-[length:calc(1.125rem*var(--inv-scale))] font-bold" : "text-[length:calc(0.875rem*var(--inv-scale))]"}`}>長押しで構える</p>
+          {/* 練習は丸が大きい分、波紋も広がる。文字にかからないよう少し離す。文字は、はじめから大きく出す */}
+          <p className={`tracking-[0.1em] text-white/90 transition-[font-size] ${rehearsal ? "translate-y-3" : ""} ${idle >= 1 ? "mt-2 font-bold" : ""} ${rehearsal || idle >= 1 ? "text-[length:calc(1.125rem*var(--inv-scale))]" : "text-[length:calc(0.875rem*var(--inv-scale))]"}`}>
+            {rehearsal ? "丸を押したまま待つ" : "長押しで構える"}
+          </p>
         </div>
         {/* 離す合図の案内（Issue #192）。文字だけ。光らせる見本は出さない
             ★一番大事な指示なので大きく出す★（Issue #201。黒の地で 16px は目に入りにくかった）
@@ -305,7 +349,7 @@ export function StartScene({
             <button
               type="button"
               onClick={onSkip}
-              className="min-h-11 touch-manipulation px-4 text-xs text-white/45 underline underline-offset-4"
+              className="min-h-[var(--inv-tap)] touch-manipulation px-4 text-[length:calc(0.75rem*var(--inv-scale))] text-white/45 underline underline-offset-4"
             >
               うまく反応しないときはこちら
             </button>
@@ -350,14 +394,15 @@ export function StartScene({
   );
 }
 
-/** 長押しの指（塗り。Issue #192）。丸（h-16 w-16）の中に absolute で重ねる */
-function PressHand() {
+/** 指の形（viewBox 0 0 40 52）。親族用のルール説明の絵（Rehearsal.tsx）でも使う */
+export const HAND_PATH =
+  "M13 6a4 4 0 0 1 8 0v17l2-.6a4 4 0 0 1 3 .2l6.5 3.1A6 6 0 0 1 36 31.4V40a10 10 0 0 1-10 10h-6.5a8 8 0 0 1-6.3-3.1L5.4 37a3.6 3.6 0 0 1 5.4-4.7L13 34.5z";
+
+/** 長押しの指（塗り。Issue #192）。丸（64px。scale で丸に合わせて大きくする）の中に absolute で重ねる */
+function PressHand({ scale }: { scale: number }) {
   return (
-    <svg aria-hidden viewBox="0 0 40 52" className="start-hand pointer-events-none absolute" style={{ width: 34, height: 44, left: 30, top: 28 }}>
-      <path
-        d="M13 6a4 4 0 0 1 8 0v17l2-.6a4 4 0 0 1 3 .2l6.5 3.1A6 6 0 0 1 36 31.4V40a10 10 0 0 1-10 10h-6.5a8 8 0 0 1-6.3-3.1L5.4 37a3.6 3.6 0 0 1 5.4-4.7L13 34.5z"
-        fill="rgba(255,255,255,.92)"
-      />
+    <svg aria-hidden viewBox="0 0 40 52" className="start-hand pointer-events-none absolute" style={{ width: 34 * scale, height: 44 * scale, left: 30 * scale, top: 28 * scale }}>
+      <path d={HAND_PATH} fill="rgba(255,255,255,.92)" />
     </svg>
   );
 }

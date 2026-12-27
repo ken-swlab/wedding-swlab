@@ -7,6 +7,7 @@ import { CallScene } from "./CallScene";
 import { LaneScene } from "./LaneScene";
 import { StartScene } from "./StartScene";
 import { DiveScene } from "./DiveScene";
+import { ReadyScene, RehearsalScene, RulesScene } from "./Rehearsal";
 
 export type OpeningResult = {
   /** 計測できたタイム (ms)。スキップ・反応なしなら null */
@@ -15,12 +16,13 @@ export type OpeningResult = {
   skipped: boolean;
 };
 
-type Scene = "call" | "lanes" | "start" | "dive";
+type Scene = "rules" | "rehearsal" | "ready" | "call" | "lanes" | "start" | "dive";
 
 /**
  * オープニング演出「招集」（Issue #131）。合言葉を通った直後に全画面で流す。音は使わない。
  *   招集 → レーン発表 → 長押しで構える → 案内 → Take your marks → スタート（リアクションタイム）→ 飛び込み
- * 場面ごとに部品を分けてある（CallScene / LaneScene / StartScene / DiveScene）。タイミングは config/opening.ts。
+ * 親族用（rehearsal）は、この前に ルール説明 → 練習（何度でも）→ いよいよ本番 を足す（Issue #357。Rehearsal.tsx）。
+ * 場面ごとに部品を分けてある（Rehearsal / CallScene / LaneScene / StartScene / DiveScene）。タイミングは config/opening.ts。
  *
  * ★ここは見た目と計測だけ★ API は呼ばない。タイムを保存するか（一発勝負か、見返しか）は親が決める。
  *   onReaction … 有効なタイムが出た瞬間に1回（飛び込みの演出を待たずに保存を始められる）
@@ -42,6 +44,7 @@ export function Opening({
   testDive,
   family = false,
   skippable = true,
+  rehearsal = false,
   onReaction,
   onFinish,
 }: {
@@ -65,15 +68,19 @@ export function Opening({
   family?: boolean;
   /**
    * 右上の「スキップ」を出すか。既定は出す（コミュニティの見返し・一発勝負）。
-   * ★友人用の招待状は false★ 全員がランキングに載るよう、スキップを出さない（約 15 秒で終わる）。
+   * ★招待状は、友人用も親族用も false★（親族用は Issue #357 で決めた）全員がランキングに載るよう、スキップを出さない（約 15 秒で終わる）。
    *   逃げ道は StartScene の「うまく反応しないときはこちら」（一度も指を置かないまま idleEscape）だけ。
-   *   親族用は別の Issue で決めるまで、スキップを残す。
    */
   skippable?: boolean;
+  /**
+   * 招集の前に、ルール説明 → 練習 → いよいよ本番 を足す（親族用で、まだ記録が無い人。Issue #357）。
+   * ★練習では onReaction を呼ばない★ 練習のタイムは、どこにも渡さない（記録は本番の1回だけ）。
+   */
+  rehearsal?: boolean;
   onReaction?: (reactionMs: number) => void;
   onFinish: (result: OpeningResult) => void;
 }) {
-  const [scene, setScene] = useState<Scene>(testDive ? "dive" : "call");
+  const [scene, setScene] = useState<Scene>(testDive ? "dive" : rehearsal ? "rules" : "call");
   const [reactionMs, setReactionMs] = useState<number | null>(testDive?.reactionMs ?? null);
   const measured = useRef<number | null>(testDive?.reactionMs ?? null);
   const finished = useRef(false);
@@ -105,7 +112,7 @@ export function Opening({
 
   if (typeof document === "undefined") return null;
 
-  const calm = scene === "call";
+  const calm = scene === "call" || scene === "rules" || scene === "ready";
   return createPortal(
     <div
       role="dialog"
@@ -115,7 +122,11 @@ export function Opening({
       className={`fixed inset-0 z-[100] touch-none select-none overflow-hidden ${family ? "inv-family" : ""}`}
       style={{ background: calm ? OPENING_COLORS.calm : "#000", WebkitTouchCallout: "none", WebkitUserSelect: "none" }}
     >
-      {scene === "call" && <CallScene date={date} venue={venue} intro={intro} onDone={() => setScene("lanes")} />}
+      {scene === "rules" && <RulesScene intro={intro} onStart={() => setScene("rehearsal")} />}
+      {scene === "rehearsal" && <RehearsalScene onRace={() => setScene("ready")} onEscape={() => finish(true)} />}
+      {scene === "ready" && <ReadyScene onRace={() => setScene("call")} onAgain={() => setScene("rehearsal")} />}
+      {/* ★練習のあとは、パスコードの線がもう無い★ 見返しと同じく、線を中央から伸ばして始める */}
+      {scene === "call" && <CallScene date={date} venue={venue} intro={rehearsal ? undefined : intro} onDone={() => setScene("lanes")} />}
       {scene === "lanes" && <LaneScene couple={couple} guestName={guestName} onDone={() => setScene("start")} />}
       {scene === "start" && <StartScene onResult={onResult} onSkip={() => finish(true)} skippable={skippable} />}
       {scene === "dive" && <DiveScene reactionMs={reactionMs} note={note} under={under} onDone={() => finish(false)} />}

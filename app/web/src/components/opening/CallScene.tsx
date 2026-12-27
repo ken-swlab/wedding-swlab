@@ -6,8 +6,8 @@ import { createTimeline, prefersReducedMotion } from "./timeline";
 
 const SERIF = '"Hiragino Mincho ProN", "Noto Serif JP", "Yu Mincho", serif';
 
-/** 区切り線の幅 (px)。パスコードの4つの枠が縮んだ線（PasscodeStep）と同じ */
-const RULE_WIDTH_PX = 120;
+/** 区切り線の幅 (px)。パスコードの4つの枠が縮んだ線（PasscodeStep）と同じ。親族用のルール説明（Rehearsal.tsx）も使う */
+export const RULE_WIDTH_PX = 120;
 
 /** 区切り線（画面の CALL_LINE_Y）からの位置 (px)。試作（docs/prototypes/transitions_prototype.html）と同じ */
 const OFFSET = { slam: -118, sub: -36, ripple: -82, date: 22, venue: 82 } as const;
