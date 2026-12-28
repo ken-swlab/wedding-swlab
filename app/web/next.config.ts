@@ -86,6 +86,17 @@ const nextConfig: NextConfig = {
     remotePatterns: [],
     localPatterns: [{ pathname: "/__image-optimizer-disabled__", search: "" }],
   },
+  experimental: {
+    /**
+     * ★Next.js のアップグレードの催促を止める★（Issue #340）
+     *   16.5 から、next dev が起動のたびに AGENTS.md へ「アップグレードの案内に従う」ブロックを書き足す
+     *   （app/web/CLAUDE.md が AGENTS.md を読み込むので、Claude Code への指示にも入る）。あわせて next dev / next build は、
+     *   入っている版に脆弱性があると、AI のエージェントの作業を止めて更新を促す。
+     *   このリポジトリでは依存の更新を Issue で決め、脆弱性は CI（npm audit・OSV）と Dependabot で見つける。
+     *   ドキュメントの案内のブロック（agentRules）は残す。
+     */
+    agentUpgrade: false,
+  },
   async rewrites() {
     return emulatorRewrites();
   },
