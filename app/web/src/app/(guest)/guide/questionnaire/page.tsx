@@ -183,6 +183,7 @@ export default function GuideQuestionnairePage() {
           program={program.program}
           date={program.date}
           venue={program.venue}
+          hideTbd={kind === "family"}
           className="-mx-4 -mt-4 mb-4"
           style={{ top: "calc(3.5rem + 1px + env(safe-area-inset-top))" }}
         />

@@ -14,6 +14,9 @@ const program = [
 test("時刻が未定の行は --:--", () => {
   assert.equal(programTime({ time: "" }), "--:--");
   assert.equal(programTime({ time: "9:30" }), "9:30");
+  // 親族用は時刻なしで出す
+  assert.equal(programTime({ time: "" }, true), "");
+  assert.equal(programTime({ time: "9:30" }, true), "9:30");
 });
 
 test("挙式の選択肢の時刻は、役目（role）の付いた行から組み立てる", () => {

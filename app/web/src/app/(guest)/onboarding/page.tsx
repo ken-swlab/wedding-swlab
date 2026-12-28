@@ -69,6 +69,7 @@ export default function OnboardingPage() {
           program={program.program}
           date={program.date}
           venue={program.venue}
+          hideTbd={kind === "family"}
           className="-mx-4 mb-4"
           style={{ top: 0, paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}
         />

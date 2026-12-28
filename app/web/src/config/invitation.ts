@@ -47,6 +47,15 @@ export const INVITATION_COLORS = {
 export const ENTRY_BAR_DELAY_MS = 900;
 
 /**
+ * 招待状の表紙の、名前以外の文字の大きさ (px。文字の倍率 --inv-scale を掛ける前)。
+ * 親族用は年配の人にも読めるように大きくする。★日付は名前（32px）より大きくしない★（Issue #189。名前が先に目に入るように）
+ */
+export const INVITATION_COVER_PX = {
+  friend: { label: 11, date: 24, weekday: 12, venue: 12, scroll: 10 },
+  family: { label: 14, date: 28, weekday: 16, venue: 17, scroll: 12 },
+} as const;
+
+/**
  * 1画面目（名前・日付・会場）を画面の高さより低くする分 (px。Issue #178)。
  * 続きがあると分かるように。シルエット写真は、この下の大きな余白（globals.css の .invitation-hero-space）のさらに下に出す（Issue #193）。
  */

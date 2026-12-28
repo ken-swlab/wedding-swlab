@@ -143,7 +143,7 @@ function FlowSteps({ step, onLogin, onPasscodeSubmit, onPasscodeCleared, onOpeni
           venue={step.opening.venue}
           note={step.note}
           intro={prev.from === "passcode" ? "passcode" : undefined}
-          under={step.invitation && <InvitationUnderWater invitation={step.invitation} opening={step.opening} />}
+          under={step.invitation && <InvitationUnderWater invitation={step.invitation} opening={step.opening} family={family} />}
           testDive={step.testDive}
           family={family}
           rehearsal={step.rehearsal}
@@ -187,7 +187,7 @@ function FlowSteps({ step, onLogin, onPasscodeSubmit, onPasscodeCleared, onOpeni
         </main>
       );
     case "open":
-      return <InvitationOpen invitation={step.invitation} opening={step.opening} reveal={reveal} rsvp={rsvp} />;
+      return <InvitationOpen invitation={step.invitation} opening={step.opening} reveal={reveal} rsvp={rsvp} family={family} />;
   }
 }
 
@@ -210,11 +210,13 @@ function InvitationOpen({
   opening,
   reveal,
   rsvp,
+  family,
 }: {
   invitation: InvitationContent;
   opening: OpeningContent;
   reveal: InvitationReveal;
   rsvp: ReactNode;
+  family: boolean;
 }) {
   const [entry, setEntry] = useState(false);
   const [barOn, setBarOn] = useState(false);
@@ -247,6 +249,7 @@ function InvitationOpen({
           invitation={invitation}
           opening={opening}
           rise={reveal !== "dive"}
+          family={family}
           onCueSeen={readBefore ? undefined : showBar}
           footer={
             <div ref={endRef}>
@@ -275,6 +278,7 @@ function InvitationOpen({
           program={invitation.program}
           date={opening.date}
           venue={opening.venue}
+          hideTbd={family}
           className="top-0"
           style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}
           action={
@@ -318,12 +322,12 @@ type InvitationReveal = "dive" | "skipped" | null;
  *   水が引ききったら InvitationOpen に入れ替わる。同じ部品・同じ幅・同じ地の色で、ページの一番上なので、
  *   入れ替わっても見た目は変わらない（画面下の「エントリーする」だけが、そのあと出てくる）。
  */
-function InvitationUnderWater({ invitation, opening }: { invitation: InvitationContent; opening: OpeningContent }) {
+function InvitationUnderWater({ invitation, opening, family }: { invitation: InvitationContent; opening: OpeningContent; family: boolean }) {
   return (
     // ★水の下の招待状にも倍率を付ける★ 入れ替わる InvitationOpen（.inv-scaled の中）と同じ大きさにする
     <div className="inv-scaled absolute inset-0 overflow-hidden text-stone-800" style={{ background: INVITATION_COLORS.paper }}>
       <div className="mx-auto w-full max-w-[26rem]">
-        <InvitationView invitation={invitation} opening={opening} />
+        <InvitationView invitation={invitation} opening={opening} family={family} />
       </div>
     </div>
   );

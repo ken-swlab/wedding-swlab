@@ -11,7 +11,7 @@ import { weekdayOf } from "@/lib/invitation-program";
 import { GUIDE_PATHS } from "@/config/guide";
 import type { InvitationStatus } from "@/types/invitation";
 
-type Load = { state: "loading" } | { state: "error" } | { state: "pending" } | { state: "ready"; data: Required<Pick<InvitationStatus, "invitation" | "opening">> };
+type Load = { state: "loading" } | { state: "error" } | { state: "pending" } | { state: "ready"; data: Required<Pick<InvitationStatus, "invitation" | "opening" | "kind">> };
 
 /**
  * 当日のご案内（Issue #241）。招待状の中身のうち、時間と場所だけを出す。
@@ -35,7 +35,7 @@ export default function GuideDetailsPage() {
     getJson<InvitationStatus>("/api/guest/invitation")
       .then((s) => {
         if (cancelled) return;
-        if (s.invitation && s.opening) setLoad({ state: "ready", data: { invitation: s.invitation, opening: s.opening } });
+        if (s.invitation && s.opening) setLoad({ state: "ready", data: { invitation: s.invitation, opening: s.opening, kind: s.kind } });
         else setLoad(s.cleared ? { state: "pending" } : { state: "error" });
       })
       .catch(() => {
@@ -69,7 +69,7 @@ export default function GuideDetailsPage() {
   );
 }
 
-function Details({ invitation, opening }: Required<Pick<InvitationStatus, "invitation" | "opening">>) {
+function Details({ invitation, opening, kind }: Required<Pick<InvitationStatus, "invitation" | "opening" | "kind">>) {
   const weekday = weekdayOf(opening.date);
   return (
     // 招待状の部品は左右 px-5 を持つので、枠の px-4 の外まで広げて招待状と同じ余白にする
@@ -86,7 +86,7 @@ function Details({ invitation, opening }: Required<Pick<InvitationStatus, "invit
       </p>
       <div className="pt-6">
         <InvitationSection title="PROGRAM">
-          <ProgramList program={invitation.program} />
+          <ProgramList program={invitation.program} hideTbd={kind === "family"} />
         </InvitationSection>
         <InvitationSection title="VENUE">
           <InvitationVenue
