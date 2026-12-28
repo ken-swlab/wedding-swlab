@@ -102,7 +102,7 @@ export function OnboardingForm({
               placeholder="たろう"
               className={inputClass}
             />
-            <p className="mt-1.5 text-[length:calc(11px*var(--inv-scale))] leading-relaxed text-stone-400">
+            <p className="mt-1.5 text-[length:max(calc(11px*var(--inv-scale)),var(--inv-min))] leading-relaxed text-stone-400">
               ゲストブックに表示されます。空欄のときは「ゲスト」と番号の名前になります。※後日いつでも修正可能です
             </p>
           </Section>
@@ -116,7 +116,7 @@ export function OnboardingForm({
       )}
 
       {!ready && (
-        <p className="mt-8 text-center text-[length:calc(12px*var(--inv-scale))] text-stone-500" aria-live="polite">
+        <p className="mt-8 text-center text-[length:max(calc(12px*var(--inv-scale)),var(--inv-min))] text-stone-500" aria-live="polite">
           あと {missing.length} 項目です
         </p>
       )}
@@ -129,7 +129,7 @@ export function OnboardingForm({
         {busy ? "送信中…" : "送信する"}
       </button>
 
-      <p className="mt-3 text-center text-[length:calc(11px*var(--inv-scale))] text-stone-400">
+      <p className="mt-3 text-center text-[length:max(calc(11px*var(--inv-scale)),var(--inv-min))] text-stone-400">
         {displayName ? `${displayName} として回答します` : ""}
       </p>
     </form>

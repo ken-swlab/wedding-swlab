@@ -127,7 +127,7 @@ export function InvitationView({
       {/* 以前のご挨拶（Issue #173 で、ふたりからに置き換えた）。データは残し、showGreeting で戻せる */}
       {showGreeting && (
         <Section title="MESSAGE">
-          <div className="space-y-1 text-center font-serif text-sm leading-[2.1] text-stone-600">
+          <div className="space-y-1 text-center font-serif text-[length:var(--inv-fs-greeting)] leading-[2.1] text-stone-600">
             {greeting.map((line, i) => (
               <p key={i}>{line}</p>
             ))}

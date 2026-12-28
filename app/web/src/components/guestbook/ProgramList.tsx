@@ -3,7 +3,7 @@ import { INVITATION_COLORS } from "@/config/invitation";
 import { programTime, shortDateLabel } from "@/lib/invitation-program";
 import type { ProgramItem } from "@/types/invitation";
 
-/** 時刻の列の幅と、点の左の余白 (px)。縦線はちょうど点の中心を通す */
+/** 時刻の列の幅（最小）と、点の左の余白 (px)。縦線はちょうど点の中心を通す */
 const TIME_COL_PX = 56;
 const DOT_GAP_PX = 5;
 const DOT_PX = 12;
@@ -17,24 +17,29 @@ const LINE_PX = 1;
  * ★中身は config/invitation の program だけ★ 時刻をコードに書かない。
  */
 export function ProgramList({ program, hideTbd = false }: { program: readonly ProgramItem[]; /** 時刻が未定の行に「--:--」を出さない（親族用） */ hideTbd?: boolean }) {
-  const lineLeft = TIME_COL_PX + DOT_GAP_PX + DOT_PX / 2 - LINE_PX / 2;
   return (
-    <div className="relative mx-1.5">
-      <span aria-hidden className="absolute bottom-2 top-2" style={{ left: lineLeft, width: LINE_PX, background: INVITATION_COLORS.line }} />
-      <ol>
+    // ★時刻の列は中身に合わせて広がる★ Android は端末の文字の大きさの設定で文字だけが大きくなる。幅を固定すると、時刻が点に重なる
+    <div className="mx-1.5 grid items-center" style={{ gridTemplateColumns: `minmax(${TIME_COL_PX}px, max-content) auto minmax(0, 1fr)` }}>
+      <span
+        aria-hidden
+        className="my-2 self-stretch justify-self-end"
+        style={{ gridColumn: 2, gridRow: `1 / span ${Math.max(program.length, 1)}`, width: LINE_PX, marginRight: (DOT_PX - LINE_PX) / 2, background: INVITATION_COLORS.line }}
+      />
+      <ol className="contents">
         {program.map((row, i) => {
           const dot: CSSProperties = row.highlight
             ? { background: INVITATION_COLORS.gold, borderColor: INVITATION_COLORS.gold }
             : { background: INVITATION_COLORS.paper, borderColor: INVITATION_COLORS.gold };
+          const gridRow = i + 1;
           return (
-            <li key={i} className="relative flex items-center py-3">
-              <span className="shrink-0 whitespace-nowrap text-right font-serif text-[length:calc(17px*var(--inv-scale))] font-medium tabular-nums text-stone-600" style={{ width: TIME_COL_PX }}>
+            <li key={i} className="contents">
+              <span className="whitespace-nowrap py-3 text-right font-serif text-[length:calc(17px*var(--inv-scale))] font-medium tabular-nums text-stone-600" style={{ gridColumn: 1, gridRow }}>
                 {programTime(row, hideTbd)}
               </span>
-              <span aria-hidden className="relative z-[1] shrink-0 rounded-full border-[1.5px]" style={{ ...dot, width: DOT_PX, height: DOT_PX, marginLeft: DOT_GAP_PX }} />
-              <span className="ml-4 min-w-0 text-left">
+              <span aria-hidden className="relative z-[1] rounded-full border-[1.5px]" style={{ ...dot, gridColumn: 2, gridRow, width: DOT_PX, height: DOT_PX, marginLeft: DOT_GAP_PX }} />
+              <span className="ml-4 min-w-0 py-3 text-left" style={{ gridColumn: 3, gridRow }}>
                 <span className="block font-serif text-[length:calc(16px*var(--inv-scale))] font-semibold text-stone-800">{row.title}</span>
-                {row.note && <span className="block text-[length:calc(12px*var(--inv-scale))] leading-relaxed text-stone-500">{row.note}</span>}
+                {row.note && <span className="block text-[length:var(--inv-fs-note)] leading-relaxed text-stone-500">{row.note}</span>}
               </span>
             </li>
           );
@@ -77,7 +82,7 @@ export function ProgramStrip({
       style={{ background: `${INVITATION_COLORS.paper}f0`, ...style }}
     >
       <div className="flex min-h-7 items-center gap-2">
-        <p className="min-w-0 flex-1 truncate font-serif text-[length:calc(10px*var(--inv-scale))] tracking-[0.35em] text-stone-500">
+        <p className="min-w-0 flex-1 truncate font-serif text-[length:max(calc(10px*var(--inv-scale)),var(--inv-min))] tracking-[var(--inv-strip-tracking)] text-stone-500">
           PROGRAM {shortDateLabel(date)} ／ {venue}
         </p>
         {action}
@@ -86,7 +91,7 @@ export function ProgramStrip({
         {program.map((row, i) => (
           <li
             key={i}
-            className="shrink-0 whitespace-nowrap rounded-full border border-stone-200 bg-white px-2.5 py-1 font-serif text-xs text-stone-700"
+            className="shrink-0 whitespace-nowrap rounded-full border border-stone-200 bg-white px-2.5 py-1 font-serif text-[length:max(var(--text-xs),var(--inv-min))] leading-[calc(1/0.75)] text-stone-700"
             style={row.highlight ? { borderColor: INVITATION_COLORS.gold, background: INVITATION_COLORS.goldSoft } : undefined}
           >
             {programTime(row, hideTbd) && <span className="mr-1 font-medium tabular-nums text-stone-600">{programTime(row, hideTbd)}</span>}
