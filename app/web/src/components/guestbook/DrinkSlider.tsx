@@ -97,7 +97,7 @@ export function DrinkSlider({ value, onChange }: { value: DrinkLevel | null; onC
               >
                 酒豪認定
               </span>
-              <span className="text-[length:calc(11px*var(--inv-scale))] text-stone-400">酒豪タグが付きます</span>
+              <span className="text-[length:max(calc(11px*var(--inv-scale)),var(--inv-min))] text-stone-400">酒豪タグが付きます</span>
             </div>
           )}
         </div>
@@ -148,7 +148,8 @@ export function DrinkSlider({ value, onChange }: { value: DrinkLevel | null; onC
         )}
       </div>
 
-      {/* メモリのラベル。押してもその値に移る（読み上げはスライダー本体で行うので、ここは隠す） */}
+      {/* ★文字を大きくするときは「一杯目／だけ」と2行にし、左端の「飲まない」を外へ寄せる★ 隣どうしがぶつかるため（globals.css の --inv-drink-…）。
+          メモリのラベル。押してもその値に移る（読み上げはスライダー本体で行うので、ここは隠す） */}
       <div aria-hidden className="relative mx-[22px] mt-1 h-11">
         {DRINK_LEVELS.map((l) => (
           <button
@@ -156,12 +157,20 @@ export function DrinkSlider({ value, onChange }: { value: DrinkLevel | null; onC
             type="button"
             tabIndex={-1}
             onClick={() => set(l.value)}
-            className={`absolute top-0 flex h-11 min-w-11 -translate-x-1/2 touch-manipulation items-start justify-center whitespace-nowrap px-1 text-[length:calc(11px*var(--inv-scale))] ${
+            className={`absolute top-0 flex h-11 w-max min-w-11 max-w-[var(--inv-drink-label-w)] touch-manipulation items-start justify-center px-1 text-center leading-tight [word-break:keep-all] text-[length:max(calc(11px*var(--inv-scale)),var(--inv-min))] ${
               value === l.value ? "font-medium text-stone-800" : "text-stone-400"
             }`}
-            style={{ left: `${(l.value / max) * 100}%` }}
+            style={{ left: `${(l.value / max) * 100}%`, transform: `translateX(${l.value === 0 ? "var(--inv-drink-first-x)" : "-50%"})` }}
           >
-            {l.formLabel}
+            <span>
+              {l.formLabel.replace(/だけ$/, "")}
+              {l.formLabel.endsWith("だけ") && (
+                <>
+                  <wbr />
+                  だけ
+                </>
+              )}
+            </span>
           </button>
         ))}
       </div>

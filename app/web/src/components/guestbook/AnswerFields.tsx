@@ -191,9 +191,9 @@ export function AnswerFields({
               className={inputClass}
             />
           </div>
-          <p className="mt-1.5 text-[length:calc(11px*var(--inv-scale))] text-stone-400">席次表のご用意に使います。他のゲストには表示されません。</p>
+          <p className="mt-1.5 text-[length:max(calc(11px*var(--inv-scale)),var(--inv-min))] text-stone-400">席次表のご用意に使います。他のゲストには表示されません。</p>
 
-          <p className="mt-5 flex items-center gap-2 text-xs font-medium text-stone-600">
+          <p className="mt-5 flex items-center gap-2 text-[length:max(var(--text-xs),var(--inv-min))] leading-[calc(1/0.75)] font-medium text-stone-600">
             ふりがな
             <RequiredBadge />
           </p>
@@ -233,7 +233,7 @@ export function AnswerFields({
                   return (
                     <Choice key={o.value} on={on} onClick={() => onChange({ familyAttendance: o.value })}>
                       {o.formLabel}
-                      {note && <small className={`mt-0.5 block text-[length:calc(11.5px*var(--inv-scale))] font-normal tabular-nums ${on ? "text-stone-300" : "text-stone-500"}`}>{note}</small>}
+                      {note && <small className={`mt-0.5 block text-[length:max(calc(11.5px*var(--inv-scale)),var(--inv-min))] font-normal tabular-nums ${on ? "text-stone-300" : "text-stone-500"}`}>{note}</small>}
                     </Choice>
                   );
                 })
@@ -249,10 +249,10 @@ export function AnswerFields({
           </div>
           {attendanceHint}
           {/* ★参加予定を同じグループのゲストに見せることを、回答の前に伝える★（Issue #174。コミュニティの「仲間」）。外さない */}
-          <p className="mt-1.5 text-[length:calc(11px*var(--inv-scale))] leading-relaxed text-stone-500">{COMMUNITY_ATTENDANCE_NOTICE}</p>
+          <p className="mt-1.5 text-[length:max(calc(11px*var(--inv-scale)),var(--inv-min))] leading-relaxed text-stone-500">{COMMUNITY_ATTENDANCE_NOTICE}</p>
           {/* ★出欠が未選択でも、挙式の質問があることが分かるようにする★（Issue #146。選択肢は出席を選んでから） */}
           {!family && value.attendance === "unanswered" && (
-            <p className="mt-1.5 text-[length:calc(11px*var(--inv-scale))] text-stone-400">ご出席の方には、挙式へのご参加もうかがいます</p>
+            <p className="mt-1.5 text-[length:max(calc(11px*var(--inv-scale)),var(--inv-min))] text-stone-400">ご出席の方には、挙式へのご参加もうかがいます</p>
           )}
         </Section>
 
@@ -265,7 +265,7 @@ export function AnswerFields({
                 return (
                   <Choice key={o.value} on={on} onClick={() => onChange({ ceremony: o.value })}>
                     {CEREMONY_FORM_LABEL[o.value]}
-                    {note && <small className={`mt-0.5 block text-[length:calc(11.5px*var(--inv-scale))] font-normal tabular-nums ${on ? "text-stone-300" : "text-stone-500"}`}>{note}</small>}
+                    {note && <small className={`mt-0.5 block text-[length:max(calc(11.5px*var(--inv-scale)),var(--inv-min))] font-normal tabular-nums ${on ? "text-stone-300" : "text-stone-500"}`}>{note}</small>}
                   </Choice>
                 );
               })}
@@ -295,7 +295,7 @@ export function AnswerFields({
       <Group no={3} title="当日のこと">
         {attends && (
           <Section label="お酒はどれくらい飲みますか？" required field="drinkLevel" error={lack("drinkLevel") ? "お酒の量を選んでください" : undefined}>
-            <p className="mb-1 text-[length:calc(11px*var(--inv-scale))] text-stone-400">乾杯のご準備に使います。この内容は新郎新婦とご本人だけが見られます。</p>
+            <p className="mb-1 text-[length:max(calc(11px*var(--inv-scale)),var(--inv-min))] text-stone-400">乾杯のご準備に使います。この内容は新郎新婦とご本人だけが見られます。</p>
             <DrinkSlider value={value.drinkLevel} onChange={(v) => onChange({ drinkLevel: v })} />
           </Section>
         )}
@@ -316,7 +316,7 @@ export function AnswerFields({
                 いいえ
               </Choice>
             </div>
-            <p className="mt-1.5 text-[length:calc(11px*var(--inv-scale))] text-stone-400">お車代は会費から差し引いてお渡しします。</p>
+            <p className="mt-1.5 text-[length:max(calc(11px*var(--inv-scale)),var(--inv-min))] text-stone-400">お車代は会費から差し引いてお渡しします。</p>
           </Section>
         )}
 
@@ -341,7 +341,7 @@ export function AnswerFields({
               className={`${inputClass} resize-none leading-relaxed`}
             />
           )}
-          <p className="mt-1.5 text-[length:calc(11px*var(--inv-scale))] text-stone-400">この内容は新郎新婦とご本人だけが見られます。</p>
+          <p className="mt-1.5 text-[length:max(calc(11px*var(--inv-scale)),var(--inv-min))] text-stone-400">この内容は新郎新婦とご本人だけが見られます。</p>
         </Section>
       </Group>
 
@@ -355,7 +355,7 @@ export function AnswerFields({
           <p className="text-[length:calc(13px*var(--inv-scale))] leading-relaxed text-stone-500">
             当日の運営に関わるご連絡があればご記入ください。
           </p>
-          <p className="mt-0.5 text-[length:calc(11.5px*var(--inv-scale))] leading-relaxed text-stone-500">
+          <p className="mt-0.5 text-[length:max(calc(11.5px*var(--inv-scale)),var(--inv-min))] leading-relaxed text-stone-500">
             お祝いのメッセージは、承認後のタイムラインでぜひお寄せください。
           </p>
           <textarea
@@ -384,7 +384,7 @@ function Group({ no, title, children }: { no: number; title: string; children: R
   return (
     <section aria-label={title} className="space-y-8">
       <h3 className="flex items-baseline gap-2 border-b border-stone-200 pb-2 text-sm font-semibold text-stone-800">
-        <span className="text-[length:calc(11px*var(--inv-scale))] font-medium tabular-nums tracking-wider text-stone-500">
+        <span className="text-[length:max(calc(11px*var(--inv-scale)),var(--inv-min))] font-medium tabular-nums tracking-wider text-stone-500">
           {no}/{GROUP_COUNT}
         </span>
         {title}
@@ -395,7 +395,7 @@ function Group({ no, title, children }: { no: number; title: string; children: R
 }
 
 function RequiredBadge() {
-  return <span className="rounded bg-rose-50 px-1.5 py-0.5 text-[length:calc(10px*var(--inv-scale))] font-medium text-rose-600">必須</span>;
+  return <span className="shrink-0 whitespace-nowrap rounded bg-rose-50 px-1.5 py-0.5 text-[length:max(calc(10px*var(--inv-scale)),var(--inv-min))] font-medium text-rose-600">必須</span>;
 }
 
 /** 項目のまとまり。見出しに「必須」「任意」を付ける。error は足りないときの案内（送信を押したあとだけ） */
@@ -414,13 +414,13 @@ export function Section({
 }) {
   return (
     <fieldset data-answer-field={field} className="scroll-mt-6">
-      <legend className="mb-1.5 flex items-center gap-2 text-xs font-medium text-stone-600">
+      <legend className="mb-1.5 flex items-center gap-2 text-[length:max(var(--text-xs),var(--inv-min))] leading-[calc(1/0.75)] font-medium text-stone-600">
         {label}
-        {required ? <RequiredBadge /> : <span className="text-[length:calc(10px*var(--inv-scale))] font-normal text-stone-400">任意</span>}
+        {required ? <RequiredBadge /> : <span className="text-[length:max(calc(10px*var(--inv-scale)),var(--inv-min))] font-normal text-stone-400">任意</span>}
       </legend>
       {children}
       {error && (
-        <p role="alert" className="mt-2 text-[length:calc(12px*var(--inv-scale))] font-medium text-rose-600">
+        <p role="alert" className="mt-2 text-[length:max(calc(12px*var(--inv-scale)),var(--inv-min))] font-medium text-rose-600">
           {error}
         </p>
       )}

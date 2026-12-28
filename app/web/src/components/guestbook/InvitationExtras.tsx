@@ -113,9 +113,9 @@ export function InvitationFromUsCards({ cards }: { cards: readonly InvitationFro
           <div className="min-w-0 flex-1">
             <p>
               <span className="font-serif text-[length:calc(17px*var(--inv-scale))] font-semibold tracking-[0.12em] text-stone-800">{c.name}</span>
-              <span className="ml-1 text-[length:calc(12px*var(--inv-scale))] text-stone-500">より</span>
+              <span className="ml-1 text-[length:var(--inv-fs-from-suffix)] text-stone-500">より</span>
             </p>
-            <p className="mt-2 whitespace-pre-line text-justify text-[length:calc(13.5px*var(--inv-scale))] leading-[1.95] text-stone-600">{c.message}</p>
+            <p className="mt-2 whitespace-pre-line text-justify text-[length:var(--inv-fs-from)] leading-[1.95] text-stone-600">{c.message}</p>
           </div>
         </li>
       ))}

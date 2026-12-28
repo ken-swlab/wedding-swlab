@@ -23,7 +23,7 @@ const SUBHEAD = "font-serif text-[length:calc(11px*var(--inv-scale))] tracking-[
 export function InvitationSection({ title, children, sectionRef }: { title: string; children: ReactNode; sectionRef?: Ref<HTMLElement> }) {
   return (
     <section ref={sectionRef} className="px-5 pb-7 pt-2">
-      <h2 className="mb-[18px] text-center font-serif text-[length:calc(12px*var(--inv-scale))] font-medium tracking-[0.42em] text-stone-600">{title}</h2>
+      <h2 className="mb-[18px] text-center font-serif text-[length:var(--inv-fs-heading)] font-medium tracking-[0.42em] text-stone-600">{title}</h2>
       {children}
     </section>
   );
@@ -43,7 +43,7 @@ export function InvitationVenue({
 }) {
   const { venueName, venueAddress, venueMapUrl, afterParty, fee } = invitation;
   return (
-    <div className="selectable text-[length:calc(13px*var(--inv-scale))] leading-[1.8]">
+    <div className="selectable text-[length:var(--inv-fs-address)] leading-[1.8]">
       <p className="font-serif text-[length:calc(16px*var(--inv-scale))] font-semibold text-stone-800">{venueName}</p>
       <p className="text-stone-600">{venueAddress}</p>
       {venueMapUrl && <MapLink href={venueMapUrl} />}
@@ -74,7 +74,7 @@ export function InvitationVenue({
 
 function MapLink({ href }: { href: string }) {
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[var(--inv-tap)] items-center text-[length:calc(12px*var(--inv-scale))] text-stone-500 underline underline-offset-4">
+    <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[var(--inv-tap)] items-center text-[length:var(--inv-fs-link)] text-stone-500 underline underline-offset-4">
       地図を開く
     </a>
   );

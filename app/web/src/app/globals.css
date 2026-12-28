@@ -537,6 +537,11 @@ body {
  * ★文字の倍率（Issue #240・#243）★ 文字とボタンを約 1.12 倍にする。余白・アイコン・写真・並びは変えない。
  *   --inv-scale … 文字の倍率。ふだんは 1、大きくするときは 1.12。
  *   --inv-tap   … 押せる部品の高さの下限。ふだんは 44px、大きくするときは 52px。
+ *   --inv-min   … 回答フォームの文字の下限。大きくするときは 14px（ふだんは 0 で効かない）。
+ *   --inv-strip-tracking … 回答画面の上の「PROGRAM 日付 ／ 会場」の字間。大きくするときは詰めて、日付が途中で切れないようにする。
+ *   --inv-drink-… … お酒のバーの目盛りの文字の幅と、左端の文字の寄せ（DrinkSlider.tsx）。
+ *   --inv-fs-…  … 招待状の本文の文字の大きさ。★--inv-scale を掛けない★（1.12 倍では 13px 前後で読みにくいので、
+ *                 大きくするときの値を直接決める。iPhone は端末の文字の設定がウェブに効かないため）。
  *   :root[data-text-scale="large"] … アプリ全体を大きくする（Issue #243）。<html> への付け外しは hooks/useTextScale.ts。
  *                 親族用から入ったゲストは既定で付く。マイページの「文字を大きくする」で本人が切り替える。
  *                 ゲストの画面（(guest) 以下）と親族用の招待状だけで付け、管理画面・/screen では外す。
@@ -552,11 +557,33 @@ body {
 :root {
   --inv-scale: 1;
   --inv-tap: 44px;
+  --inv-min: 0px;
+  --inv-strip-tracking: 0.35em;
+  --inv-drink-label-w: none;
+  --inv-drink-first-x: -50%;
+  --inv-fs-heading: 12px;
+  --inv-fs-from: 13.5px;
+  --inv-fs-from-suffix: 12px;
+  --inv-fs-note: 12px;
+  --inv-fs-greeting: 14px;
+  --inv-fs-address: 13px;
+  --inv-fs-link: 12px;
 }
 :root[data-text-scale="large"],
 .inv-family {
   --inv-scale: 1.12;
   --inv-tap: 52px;
+  --inv-min: 14px;
+  --inv-strip-tracking: 0.04em;
+  --inv-drink-label-w: 4.8em;
+  --inv-drink-first-x: -60%;
+  --inv-fs-heading: 17px;
+  --inv-fs-from: 17px;
+  --inv-fs-from-suffix: 15px;
+  --inv-fs-note: 16px;
+  --inv-fs-greeting: 17.5px;
+  --inv-fs-address: 16.5px;
+  --inv-fs-link: 16px;
 }
 :root[data-text-scale="large"],
 .inv-scaled {
