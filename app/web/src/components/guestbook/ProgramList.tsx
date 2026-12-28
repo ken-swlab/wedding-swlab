@@ -16,7 +16,7 @@ const LINE_PX = 1;
  * ★時刻は明朝★（Issue #189）隣の予定名と同じ書体にそろえる。MONO（電光掲示板の書体）は黒の画面だけで使う。
  * ★中身は config/invitation の program だけ★ 時刻をコードに書かない。
  */
-export function ProgramList({ program }: { program: readonly ProgramItem[] }) {
+export function ProgramList({ program, hideTbd = false }: { program: readonly ProgramItem[]; /** 時刻が未定の行に「--:--」を出さない（親族用） */ hideTbd?: boolean }) {
   const lineLeft = TIME_COL_PX + DOT_GAP_PX + DOT_PX / 2 - LINE_PX / 2;
   return (
     <div className="relative mx-1.5">
@@ -29,7 +29,7 @@ export function ProgramList({ program }: { program: readonly ProgramItem[] }) {
           return (
             <li key={i} className="relative flex items-center py-3">
               <span className="shrink-0 whitespace-nowrap text-right font-serif text-[length:calc(17px*var(--inv-scale))] font-medium tabular-nums text-stone-600" style={{ width: TIME_COL_PX }}>
-                {programTime(row)}
+                {programTime(row, hideTbd)}
               </span>
               <span aria-hidden className="relative z-[1] shrink-0 rounded-full border-[1.5px]" style={{ ...dot, width: DOT_PX, height: DOT_PX, marginLeft: DOT_GAP_PX }} />
               <span className="ml-4 min-w-0 text-left">
@@ -57,6 +57,7 @@ export function ProgramStrip({
   className = "",
   style,
   action,
+  hideTbd = false,
 }: {
   program: readonly ProgramItem[];
   /** config/invitation の opening.date（例: 20XX.X.XX）。年を除いて曜日を添える */
@@ -67,6 +68,8 @@ export function ProgramStrip({
   style?: CSSProperties;
   /** 右上に置くボタン（招待状へ戻る など） */
   action?: ReactNode;
+  /** 時刻が未定の行に「--:--」を出さない（親族用） */
+  hideTbd?: boolean;
 }) {
   return (
     <div
@@ -86,7 +89,7 @@ export function ProgramStrip({
             className="shrink-0 whitespace-nowrap rounded-full border border-stone-200 bg-white px-2.5 py-1 font-serif text-xs text-stone-700"
             style={row.highlight ? { borderColor: INVITATION_COLORS.gold, background: INVITATION_COLORS.goldSoft } : undefined}
           >
-            <span className="mr-1 font-medium tabular-nums text-stone-600">{programTime(row)}</span>
+            {programTime(row, hideTbd) && <span className="mr-1 font-medium tabular-nums text-stone-600">{programTime(row, hideTbd)}</span>}
             <span className="font-semibold">{row.title}</span>
           </li>
         ))}

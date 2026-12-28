@@ -1,13 +1,18 @@
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";
-import { INVITATION_COLORS, INVITATION_PEEK_PX } from "@/config/invitation";
+import { INVITATION_COLORS, INVITATION_COVER_PX, INVITATION_PEEK_PX } from "@/config/invitation";
 import { useSeenOnce } from "@/hooks/useSeenOnce";
 import { weekdayOf } from "@/lib/invitation-program";
 import type { InvitationContent, OpeningContent } from "@/types/invitation";
 import { InvitationFromUsCards, InvitationHeroPhoto, InvitationHighlights } from "./InvitationExtras";
 import { InvitationSection as Section, InvitationVenue } from "./InvitationSections";
 import { ProgramList } from "./ProgramList";
+
+/** 表紙の文字の大きさ。文字の倍率（--inv-scale）も効かせる */
+function coverSize(px: number): string {
+  return `calc(${px}px * var(--inv-scale))`;
+}
 
 /** 上から順にふわっと出す（invitation-rise と組み合わせる）。秒 */
 function delay(sec: number): CSSProperties {
@@ -36,6 +41,7 @@ export function InvitationView({
   rise = true,
   onCueSeen,
   footer,
+  family = false,
 }: {
   invitation: InvitationContent;
   opening: OpeningContent;
@@ -48,9 +54,18 @@ export function InvitationView({
   onCueSeen?: () => void;
   /** ページの一番下（VENUE の下）に置くもの（エントリーするのボタン。Issue #178） */
   footer?: ReactNode;
+  /**
+   * 親族用か。友人用と違うのは3つだけ。
+   *   - 表紙の小さい文字を大きくする（INVITATION_COVER_PX.family）
+   *   - FROM US を新婦 → 新郎の順にする（★config の fromUs の並びは新郎・新婦のまま★ ops.mjs の photo set groom|bride が順番で写真を選ぶため）
+   *   - 時刻が未定の行に「--:--」を出さない
+   */
+  family?: boolean;
 }) {
   const { groom, bride, greeting, program, photos, fromUs, highlights, showGreeting } = invitation;
   const weekday = weekdayOf(opening.date);
+  const cover = INVITATION_COVER_PX[family ? "family" : "friend"];
+  const cards = family ? [...fromUs].reverse() : fromUs;
   const cueRef = useSeenOnce<HTMLElement>(onCueSeen);
 
   return (
@@ -59,7 +74,10 @@ export function InvitationView({
         className="relative flex flex-col items-center justify-center px-6 pb-20 pt-16 text-center"
         style={{ minHeight: `calc(100dvh - ${INVITATION_PEEK_PX}px)` }}
       >
-        <p style={delay(0)} className="invitation-rise font-serif text-[length:calc(11px*var(--inv-scale))] font-medium tracking-[0.4em] text-stone-500">
+        <p
+          style={{ ...delay(0), fontSize: coverSize(cover.label) }}
+          className={`invitation-rise font-serif font-medium text-stone-500 ${family ? "tracking-[0.25em]" : "tracking-[0.4em]"}`}
+        >
           WEDDING INVITATION
         </p>
         <h1 style={delay(0.2)} className="invitation-rise mt-6 font-serif font-medium leading-tight">
@@ -70,15 +88,18 @@ export function InvitationView({
           <span className="block text-[length:calc(32px*var(--inv-scale))] tracking-[0.1em]">{bride}</span>
         </h1>
         {/* ★日付は名前より目立たせない★（Issue #189）名前が先に目に入るように、小さく・色を一段薄く */}
-        <p style={delay(0.45)} className="invitation-rise mt-7 font-serif text-[length:calc(24px*var(--inv-scale))] font-medium tracking-[0.12em] tabular-nums text-stone-700">
+        <p style={{ ...delay(0.45), fontSize: coverSize(cover.date) }} className="invitation-rise mt-7 font-serif font-medium tracking-[0.12em] tabular-nums text-stone-700">
           {opening.date}
-          {weekday && <small className="ml-1.5 text-[length:calc(12px*var(--inv-scale))] font-normal tracking-[0.2em] text-stone-500">{weekday}</small>}
+          {weekday && <small style={{ fontSize: coverSize(cover.weekday) }} className="ml-1.5 font-normal tracking-[0.2em] text-stone-500">{weekday}</small>}
         </p>
-        <p style={delay(0.6)} className="invitation-rise mt-2 font-serif text-[length:calc(12px*var(--inv-scale))] tracking-[0.45em] text-stone-500">
+        <p
+          style={{ ...delay(0.6), fontSize: coverSize(cover.venue) }}
+          className={`invitation-rise mt-2 font-serif text-stone-500 ${family ? "tracking-[0.25em]" : "tracking-[0.45em]"}`}
+        >
           {opening.venue}
         </p>
         {/* 1画面目の下端の少し上。2回目以降は最初から出る画面下の「エントリーする」（下から 80px ほど）にもかぶらない */}
-        <div aria-hidden className="absolute inset-x-0 bottom-6 text-[length:calc(10px*var(--inv-scale))] tracking-[0.3em] text-stone-500">
+        <div aria-hidden style={{ fontSize: coverSize(cover.scroll) }} className="absolute inset-x-0 bottom-6 tracking-[0.3em] text-stone-500">
           SCROLL
           <span className="invitation-scroll-cue mx-auto mt-2 block h-[26px] w-px bg-stone-400" />
         </div>
@@ -89,7 +110,7 @@ export function InvitationView({
 
       {fromUs.length > 0 && (
         <Section title="FROM US">
-          <InvitationFromUsCards cards={fromUs} />
+          <InvitationFromUsCards cards={cards} />
         </Section>
       )}
 
@@ -100,7 +121,7 @@ export function InvitationView({
       )}
 
       <Section title="PROGRAM" sectionRef={highlights.length > 0 ? undefined : cueRef}>
-        <ProgramList program={program} />
+        <ProgramList program={program} hideTbd={family} />
       </Section>
 
       {/* 以前のご挨拶（Issue #173 で、ふたりからに置き換えた）。データは残し、showGreeting で戻せる */}

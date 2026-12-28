@@ -11,8 +11,9 @@ import type { ProgramItem, ProgramRole } from "@/types/invitation";
 /** 時刻が未定の行の表示 */
 export const TIME_TBD = "--:--";
 
-export function programTime(item: Pick<ProgramItem, "time">): string {
-  return item.time || TIME_TBD;
+/** 行の時刻。未定なら TIME_TBD。hideTbd（親族用）なら空文字（作りかけに見えないよう、時刻なしで出す） */
+export function programTime(item: Pick<ProgramItem, "time">, hideTbd = false): string {
+  return item.time || (hideTbd ? "" : TIME_TBD);
 }
 
 function timeOf(program: readonly ProgramItem[], role: ProgramRole): string {
