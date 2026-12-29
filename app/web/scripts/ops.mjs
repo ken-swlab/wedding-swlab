@@ -427,7 +427,7 @@ async function setInvitationPhoto(ref, action, target, file) {
  * 親族用（config/invitation_family）を、いまの友人用から作る（Issue #240）。
  * ★文言だけを親族向けにする★ 名前・日付・会場・住所・写真・パスコードのヒント・オープニングは友人用の値をそのまま写す
  *   （オーナーの指示: 完成品で確かめるため、とりあえず同じにする）。文言は src/config/invitation-sample-family.json から。
- * ★当日の流れの時刻は、挙式の集合・挙式だけ友人用から写す★ 親族会食・親族写真・お開きの時刻は空にする
+ * ★当日の流れの時刻は、挙式の集合・挙式だけ友人用から写す★ 集合・親族会食・お開きの時刻は空にする
  *   （見本の時刻は架空。本物のように見せない）。決まったら template / set --family で入れ直す。
  * ★2次会（afterParty）は写さない★ 親族は出ない。会費は API が親族用には付けない。
  * ★すでにあれば上書きしない★（--overwrite のときだけ）。手で直した親族用を消さないため。
@@ -478,7 +478,7 @@ async function familyFromFriend(ref) {
   await ref.set({ ...parsed.value, updatedAt: FieldValue.serverTimestamp(), updatedBy: "ops-cli" });
   console.log("\n✅ config/invitation_family を作りました（友人用から写したもの: 名前・日付・会場・住所・写真・パスコードのヒント・オープニング）");
   console.log("   親族向けにしたもの: ご挨拶・ふたりからの文・当日のおたのしみ・当日の流れ・確認までの目安");
-  console.log("   親族会食・親族写真・お開きの時刻は空です。決まったら template / set --family で入れ直してください");
+  console.log("   集合・親族会食・お開きの時刻は空です。決まったら template / set --family で入れ直してください");
   console.log("   反映まで最大60秒（各サーバーのキャッシュ）\n");
 }
 

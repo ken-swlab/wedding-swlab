@@ -66,10 +66,12 @@ export const INVITATION_PEEK_PX = 72;
  *   表紙と写真の間の空白（30svh。svh を使えない環境は 30vh）は CSS で書く（globals.css の .invitation-hero-space）。
  *   ★1画面目に写真を一切のぞかせない★ SCROLL の線をたどった先で、浮かび上がるのを見せるため。
  *   revealRootMargin … 写真の上端が画面の下から 20% ほど入ったら出す（目の前で浮かび上がるように）。
+ *   friend / family … 写真の幅（本文の幅に対する %）と枠の縦横比。親族用は、ふたりの全身を大きく見せる縦長（画像も 4:5 で作る）。
  *   gapBelowPx … 写真の下端から次の見出し（FROM US）まで。ほかの見出しの間（44〜56px）の約2倍で、ひと区切りつける。
  */
 export const INVITATION_HERO = {
-  widthPercent: 58,
+  friend: { widthPercent: 58, aspectRatio: "1 / 1" },
+  family: { widthPercent: 90, aspectRatio: "4 / 5" },
   revealRootMargin: "0px 0px -20% 0px",
   gapBelowPx: 96,
 } as const;

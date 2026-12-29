@@ -27,7 +27,7 @@ export type AnswerDraft = {
   ceremony: Ceremony | "";
   /** 親族用の出欠（Issue #240）。未選択は "unanswered" */
   familyAttendance: FamilyAttendance | "unanswered";
-  /** 前日に泊まるか（親族用だけ）。未選択は null */
+  /** 提携ホテルの紹介を希望するか（親族用だけ。項目名は、前日の宿泊を聞いていたころのまま）。未選択は null */
   stayPrevNight: boolean | null;
   /** お酒の量 0〜4（Issue #147）。未選択は null */
   drinkLevel: DrinkLevel | null;
@@ -61,7 +61,7 @@ export function asksCeremony(attendance: Attendance): boolean {
 }
 
 /**
- * 出席する（欠席でも未選択でもない）か。お酒・お車代（親族用は前日のご宿泊も）を聞くかどうか。
+ * 出席する（欠席でも未選択でもない）か。お酒・お車代（親族用はホテルの紹介も）を聞くかどうか。
  * ★親族用は familyAttendance で決める★（Issue #240。attendance は友人用だけ）
  */
 export function answerAttends(d: AnswerDraft, kind: InvitationKind = "friend"): boolean {
@@ -85,7 +85,7 @@ export function answerDraftMissing(d: AnswerDraft, kind: InvitationKind = "frien
   if (kind === "friend" && attends && d.ceremony === "") out.push("ceremony");
   if (kind === "family" && attends && d.stayPrevNight === null) out.push("stayPrevNight");
   if (attends && d.drinkLevel === null) out.push("drinkLevel");
-  // お車代は友人用だけ（Issue #262。親族用は前日の宿泊の質問が代わり）
+  // お車代は友人用だけ（Issue #262。親族用はホテルの紹介の質問が代わり）
   if (kind === "friend" && attends && d.carFare === null) out.push("carFare");
   if (d.hasAllergy === null || (d.hasAllergy === true && !d.allergy.trim())) out.push("allergy");
   return out;
@@ -138,7 +138,7 @@ const inputClass =
  * 出欠の回答の入力欄（お名前・ふりがな・ご出欠・挙式・お酒・お車代・アレルギー・連絡事項）。
  * 招待状（OnboardingForm）と /guide/questionnaire で共通。送信ボタンと送信処理は呼び出し側が持つ。
  * afterName: ふりがなの下に差し込む欄（招待状のニックネーム）。
- * kind が family なら親族用の質問（Issue #240）: ご出欠は「出席／欠席」の2択（Issue #262）、出席なら前日のご宿泊を聞く。
+ * kind が family なら親族用の質問（Issue #240）: ご出欠は「出席／欠席」の2択（Issue #262）、出席ならホテルの紹介を希望するかを聞く。
  *   挙式から／パーティーから・お車代は聞かない。
  */
 export function AnswerFields({
@@ -273,13 +273,13 @@ export function AnswerFields({
           </Section>
         )}
 
-        {/* 前日のご宿泊（親族用だけ。Issue #240）。欠席なら聞かない */}
+        {/* ホテルの紹介（親族用だけ。Issue #240）。欠席なら聞かない。★泊まる日は聞かない★ 前日・当日のどちらの人も答えられるように */}
         {family && attends && (
-          <Section label="前日のご宿泊" required field="stayPrevNight" error={lack("stayPrevNight") ? "前日のご宿泊を選んでください" : undefined}>
+          <Section label="ホテルのご利用" required field="stayPrevNight" error={lack("stayPrevNight") ? "ホテルの紹介を希望するかを選んでください" : undefined}>
             <p className="text-[length:calc(13px*var(--inv-scale))] leading-relaxed text-stone-500">
-              遠方からお越しの方は、お部屋の手配のためにお知らせください。
+              ご希望の方には、式場の提携ホテルをご紹介します。「はい」を選んでいただければ、後日ご連絡いたします。
             </p>
-            <p className="mb-2 mt-3 text-sm font-medium text-stone-700">前日にホテルに泊まりますか？</p>
+            <p className="mb-2 mt-3 text-sm font-medium text-stone-700">ホテルの紹介を希望されますか？</p>
             <div className="grid grid-cols-2 gap-2">
               <Choice on={value.stayPrevNight === true} onClick={() => onChange({ stayPrevNight: true })}>
                 はい
@@ -300,7 +300,7 @@ export function AnswerFields({
           </Section>
         )}
 
-        {/* お車代は友人用だけ（Issue #262。親族用は前日の宿泊の質問が代わり） */}
+        {/* お車代は友人用だけ（Issue #262。親族用はホテルの紹介の質問が代わり） */}
         {!family && attends && (
           <Section label="お車代について" required field="carFare" error={lack("carFare") ? "お車代を受け取るかを選んでください" : undefined}>
             {/* ★条件や金額は書かない★（Issue #148。希望する人にはお渡しする、というスタンス） */}
