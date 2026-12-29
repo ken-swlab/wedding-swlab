@@ -55,9 +55,10 @@ export function InvitationView({
   /** ページの一番下（VENUE の下）に置くもの（エントリーするのボタン。Issue #178） */
   footer?: ReactNode;
   /**
-   * 親族用か。友人用と違うのは3つだけ。
+   * 親族用か。友人用と違うのは4つだけ。
    *   - 表紙の小さい文字を大きくする（INVITATION_COVER_PX.family）
    *   - FROM US を新婦 → 新郎の順にする（★config の fromUs の並びは新郎・新婦のまま★ ops.mjs の photo set groom|bride が順番で写真を選ぶため）
+   *   - 後ろ姿の写真を大きく、縦長（4:5）で出す（INVITATION_HERO.family）
    *   - 時刻が未定の行に「--:--」を出さない
    */
   family?: boolean;
@@ -106,7 +107,7 @@ export function InvitationView({
       </header>
 
       {/* ★写真が未設定なら枠ごと出さない★（Issue #173）。上の大きな余白（Issue #193）も一緒に出さない */}
-      {photos?.hero?.url && <InvitationHeroPhoto photo={photos.hero} />}
+      {photos?.hero?.url && <InvitationHeroPhoto photo={photos.hero} family={family} />}
 
       {fromUs.length > 0 && (
         <Section title="FROM US">

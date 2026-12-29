@@ -38,7 +38,7 @@ export type Answers = {
   attendance: Attendance;
   /** 親族用の出欠（Issue #240）。友人用では null */
   familyAttendance: FamilyAttendance | null;
-  /** 前泊するか（親族用だけ。欠席なら null）。友人用では null */
+  /** 提携ホテルの紹介を希望するか（親族用だけ。欠席なら null）。友人用では null */
   stayPrevNight: boolean | null;
   /** 欠席なら ""。親族用はいつも ""（挙式からかパーティーからかを聞かない） */
   ceremony: Ceremony | "";
@@ -120,7 +120,7 @@ export function parseAnswers(body: AnswersBody, kind: InvitationKind = "friend")
   // ★0〜4 の整数だけ★ 中間の値・文字列・小数は拒否する（Issue #147）
   let stayPrevNight: Answers["stayPrevNight"] = null;
   if (kind === "family" && !declined) {
-    if (typeof body.stayPrevNight !== "boolean") return { error: "前泊のご予定を選んでください" };
+    if (typeof body.stayPrevNight !== "boolean") return { error: "ホテルの紹介を希望するかを選んでください" };
     stayPrevNight = body.stayPrevNight;
   }
 
@@ -130,7 +130,7 @@ export function parseAnswers(body: AnswersBody, kind: InvitationKind = "friend")
     drinkLevel = body.drinkLevel;
   }
 
-  // ★親族用はお車代を聞かない★（Issue #262。前日の宿泊の質問が代わり）。本文に値があっても保存しない
+  // ★親族用はお車代を聞かない★（Issue #262。ホテルの紹介の質問が代わり）。本文に値があっても保存しない
   let carFare: Answers["carFare"] = null;
   if (kind === "friend" && !declined) {
     if (typeof body.carFare !== "boolean") return { error: "お車代をお受け取りになるか選んでください" };

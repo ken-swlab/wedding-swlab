@@ -12,11 +12,11 @@
     "ご多用のところ恐縮ですが、ご出席いただけましたら幸いです。"
   ],
   "program": [
+    { "time": "09:30", "title": "ご集合", "note": "おおよその時刻です。詳しくは決まり次第ご連絡します", "highlight": false },
     { "time": "10:00", "title": "親族会食", "note": "両家の親族でお食事をご一緒します", "highlight": true, "role": "meal" },
     { "time": "11:30", "title": "挙式の集合", "note": "控室にお集まりください", "highlight": false, "role": "gather" },
     { "time": "11:45", "title": "挙式", "note": "", "highlight": true, "role": "ceremony" },
-    { "time": "12:30", "title": "親族写真", "note": "両家そろって記念撮影をします", "highlight": false },
-    { "time": "13:00", "title": "お開き", "note": "お気をつけてお帰りください", "highlight": false }
+    { "time": "13:00", "title": "お開き", "note": "おおよその時刻です。詳しくは決まり次第ご連絡します", "highlight": false }
   ],
   "approvalNote": "新郎新婦が確認のうえ、1〜2 日以内にご案内いたします。",
   "passcodeHint": "宴の日です",

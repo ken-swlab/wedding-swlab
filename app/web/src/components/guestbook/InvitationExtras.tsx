@@ -14,7 +14,7 @@ import type {
 
 /**
  * 招待状に足した「行きたい」と思わせる部分（Issue #173）。中身は config/invitation（GET /api/guest/invitation）から。
- *   シルエット写真 … 1画面目のあと、大きな余白を下ろした先に、幅 58%・正方形で出す（Issue #193。2色刷りで地は紙の色）。
+ *   シルエット写真 … 1画面目のあと、大きな余白を下ろした先に出す（大きさは INVITATION_HERO。Issue #193。2色刷りで地は紙の色）。
  *                    日付と一言を重ねられる（未設定なら出さない）
  *   ふたりから     … 1人1段。4:5 の写真（顔とお酒まで）と、名前＋メッセージを横に並べ、写真の左右を交互にする
  *                    （写真が未設定なら頭文字）
@@ -49,11 +49,12 @@ const OVERLAY_STYLE: Record<HeroPhoto["overlayColor"], CSSProperties> = {
  * 写真の上端が画面の下から 20% ほど入ったら、1.2 秒で下から少し上がりながら浮かび上がる（globals.css の invitation-reveal）。
  * prefers-reduced-motion では動かさず、はじめから出しておく。
  * ★地の灰色・上下のフェードを付けない★ 画像そのものが紙の色で、裾も画像の側で紙に溶かしてあるため（灰色の四角が出る）。
- * ★枠は正方形で先に場所を取り、object-contain で入れる★ 読み込みで画面がずれないように。
+ * ★枠は決まった縦横比（友人用は正方形、親族用は 4:5）で先に場所を取り、object-contain で入れる★ 読み込みで画面がずれないように。
  * ★写真の下には何も置かない★ 次の見出しまで INVITATION_HERO.gapBelowPx 空けて、ひと区切りつける。
  * ★重ねる文字は、日付も一言も未設定なら何も出さない★（Issue #193 では使わない。仕組みは残す）
  */
-export function InvitationHeroPhoto({ photo }: { photo: HeroPhoto }) {
+export function InvitationHeroPhoto({ photo, family = false }: { photo: HeroPhoto; /** 親族用か（写真を大きく、縦長で出す） */ family?: boolean }) {
+  const { widthPercent, aspectRatio } = INVITATION_HERO[family ? "family" : "friend"];
   const { ref, shown } = useRevealOnce<HTMLDivElement>(0, INVITATION_HERO.revealRootMargin);
   // 次の見出しの上には Section の pt-2（8px）があるので、その分を引く
   return (
@@ -62,14 +63,14 @@ export function InvitationHeroPhoto({ photo }: { photo: HeroPhoto }) {
       <div
         ref={ref}
         data-shown={shown ? "" : undefined}
-        className="invitation-reveal relative mx-auto aspect-square"
-        style={{ width: `${INVITATION_HERO.widthPercent}%` }}
+        className="invitation-reveal relative mx-auto"
+        style={{ width: `${widthPercent}%`, aspectRatio }}
       >
         <Image
           src={photoSrc(photo.url)}
           alt={photo.alt}
           fill
-          sizes={`(max-width: 416px) ${INVITATION_HERO.widthPercent}vw, 242px`}
+          sizes={`(max-width: 416px) ${widthPercent}vw, ${Math.ceil(416 * widthPercent / 100)}px`}
           className="object-contain"
         />
         {(photo.overlayDate || photo.overlayText) && (

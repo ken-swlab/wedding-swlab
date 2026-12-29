@@ -137,7 +137,7 @@ export function GuestTable({ mode, rows, preGuests = [], linkedUids, onSave, onA
       return (
         <div>
           <p className={`w-full ${card ? "rounded-lg px-3 py-2.5 text-sm" : "rounded-md px-2 py-1 text-xs"} font-medium ${style}`}>{attendanceText(row, row.familyAttendance)}</p>
-          {row.stayPrevNight !== null && <p className={`mt-1 text-stone-500 ${card ? "text-xs" : "text-[10px]"}`}>前泊: {row.stayPrevNight ? "あり" : "なし"}</p>}
+          {row.stayPrevNight !== null && <p className={`mt-1 text-stone-500 ${card ? "text-xs" : "text-[10px]"}`}>ホテル紹介: {row.stayPrevNight ? "希望" : "不要"}</p>}
         </div>
       );
     }
